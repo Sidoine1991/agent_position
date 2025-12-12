@@ -5,7 +5,10 @@
   let agents = [];
   let supervisors = [];
   let currentUser = null;
-  let isAdmin = false;
+  let isAdmin = false;             // Admin strict
+  let isSuperAdmin = false;        // Super admin (accès complet)
+  let isSupervisorUser = false;    // Superviseur (doit voir tous les agents)
+  let hasExtendedAccess = false;   // Admin ou superviseur (accès multi-agents)
   let currentUserId = null;
   let currentUserProject = null;
   let cachedActivityData = null; // Cache pour les données d'activités
@@ -134,16 +137,14 @@
 
     if (!tbody) return;
 
-    // Vérifier le rôle de l'utilisateur
+    // Vérifier le rôle de l'utilisateur (basé sur les flags globaux mis à jour dans loadUserInfo)
     const userRole = currentUser?.role?.toLowerCase() || '';
-    const isSuperAdmin = userRole === 'superadmin';
-    const isAdmin = userRole === 'admin';
-    const isSupervisor = userRole === 'superviseur' || isSuperAdmin || isAdmin;
+    const isSupervisor = isSupervisorUser || isAdmin || isSuperAdmin;
     
     console.log('🔑 Rôle utilisateur:', { userRole, isSuperAdmin, isAdmin, isSupervisor });
     
     // Pour les agents non-superviseurs et non-superadmins, forcer le filtre sur leur projet et leur utilisateur
-    if (!isSupervisor && !isSuperAdmin && currentUserId) {
+    if (!hasExtendedAccess && currentUserId) {
       const currentAgent = agents.find(a => a.id === currentUserId);
       if (currentAgent) {
         // Mettre à jour le filtre de projet avec le projet de l'agent
@@ -179,7 +180,7 @@
     }
     
     // Pour les non-superviseurs et non-superadmins, ne garder que leur propre entrée
-    if ((!isSupervisor && !isSuperAdmin) && currentUserId) {
+    if (!hasExtendedAccess && currentUserId) {
       projectAgents = projectAgents.filter(agent => agent.id === currentUserId);
     }
 
@@ -334,7 +335,7 @@
     }
 
     // Filtrer par agent si un filtre est sélectionné et que l'utilisateur est superviseur/admin/superadmin
-    if (isSupervisor || isAdmin || isSuperAdmin) {
+    if (hasExtendedAccess) {
         // Activer les filtres pour les superadmins et les superviseurs
       const agentFilter = document.getElementById('agent-filter') || document.getElementById('agent-select');
       if (agentFilter) {
@@ -359,7 +360,7 @@
     }
 
     // Filtrer par superviseur si un filtre est sélectionné et que l'utilisateur est superviseur/admin
-    if (isSupervisor || isAdmin) {
+    if (hasExtendedAccess) {
       const supervisorFilter = document.getElementById('supervisor-filter');
       if (supervisorFilter && supervisorFilter.value) {
         const selectedSupervisorId = parseInt(supervisorFilter.value, 10);
@@ -1638,8 +1639,14 @@
         const data = await res.json();
         const user = data.user;
 
+        // Stocker l'utilisateur courant pour les usages downstream (rôles, ids)
+        currentUser = user;
         currentUserId = user.id;
-        isAdmin = user.role === 'admin' || user.role === 'super_admin';
+        const roleLower = (user.role || '').toLowerCase();
+        isSuperAdmin = roleLower === 'superadmin' || roleLower === 'super_admin';
+        isAdmin = roleLower === 'admin' || isSuperAdmin;
+        isSupervisorUser = roleLower === 'superviseur' || roleLower === 'supervisor';
+        hasExtendedAccess = isAdmin || isSupervisorUser || isSuperAdmin;
 
         // Afficher le nom de l'utilisateur
         displayUserName(user);
@@ -1647,10 +1654,16 @@
         // Afficher le projet de l'utilisateur
         displayUserProject(user);
 
-        console.log('Utilisateur:', user.email, 'Rôle:', user.role, 'Admin:', isAdmin, 'Projet:', user.project_name);
+        console.log('Utilisateur:', user.email, 'Rôle:', user.role, {
+          isAdmin,
+          isSuperAdmin,
+          isSupervisorUser,
+          hasExtendedAccess,
+          project: user.project_name
+        });
 
-        // Charger les agents si c'est un admin
-        if (isAdmin) {
+        // Charger les agents si admin ou superviseur
+        if (hasExtendedAccess) {
           await loadAgents();
           showAgentFilter();
           populateAgentFilter(); // Remplir le sélecteur d'agents
@@ -1663,7 +1676,7 @@
         await loadAgentProject(user);
 
         // Pour les agents non-admin, appliquer automatiquement le filtre de leur projet
-        if (!isAdmin && user.project_name) {
+        if (!hasExtendedAccess && user.project_name) {
           applyAgentProjectFilter(user.project_name);
         }
 
@@ -2082,7 +2095,7 @@
         option.value = projectName;
         option.textContent = projectName;
         // Si c'est le projet de l'utilisateur non-admin, le sélectionner par défaut
-        if (!isAdmin && currentUserProject && projectName === currentUserProject) {
+        if (!hasExtendedAccess && currentUserProject && projectName === currentUserProject) {
           option.selected = true;
         }
         projectFilter.appendChild(option);
@@ -2095,7 +2108,7 @@
     }
     
     // Si c'est un agent avec un projet spécifique, désactiver le filtre
-    if (!isAdmin && currentUserProject) {
+    if (!hasExtendedAccess && currentUserProject) {
       projectFilter.disabled = true;
       projectFilter.title = 'Filtre de projet désactivé - Vous ne voyez que votre projet';
     } else {
@@ -2186,7 +2199,7 @@
       let url = `${apiBase}/planifications?from=${fromStr}&to=${toStr}`;
       
       // Pour les agents non-admin, filtrer directement leurs activités
-      if (!isAdmin && currentUserId) {
+      if (!hasExtendedAccess && currentUserId) {
         url += `&user_id=${currentUserId}`;
         console.log(`🔒 Chargement des activités pour l'agent ${currentUserId} uniquement`);
       }
@@ -2227,7 +2240,7 @@
         updateActivityProjectFilter();
         
         // Pour les agents non-admin, appliquer automatiquement le filtre de leur projet
-        if (!isAdmin && currentUserProject) {
+        if (!hasExtendedAccess && currentUserProject) {
           const projectFilter = document.getElementById('project-filter') || document.getElementById('activity-project-filter');
           if (projectFilter) {
             projectFilter.value = currentUserProject;
@@ -2558,7 +2571,7 @@
     let filtered = [...activities];
 
     // Pour les agents non-admin, ne montrer que leurs propres activités
-    if (!isAdmin && currentUserId) {
+    if (!hasExtendedAccess && currentUserId) {
       filtered = filtered.filter(activity => {
         const activityAgentId = String(activity.user_id || activity.agent_id || '');
         return activityAgentId === String(currentUserId);
@@ -2567,7 +2580,7 @@
     }
 
     // Filtrer par agent (si sélectionné et utilisateur est admin/superviseur)
-    if ((isAdmin || isSupervisor) && agentFilter) {
+    if ((isAdmin || isSupervisorUser) && agentFilter) {
       console.log('👤 Filtrage par agent:', agentFilter);
       filtered = filtered.filter(activity => {
         const agentId = String(activity.user_id || activity.agent_id || '');
@@ -2577,7 +2590,7 @@
     }
     
     // Filtrer par superviseur (si sélectionné et utilisateur est admin)
-    if ((isAdmin || isSupervisor) && supervisorFilter) {
+    if ((isAdmin || isSupervisorUser) && supervisorFilter) {
       console.log('👨‍💼 Filtrage par superviseur:', supervisorFilter);
       // Récupérer les agents sous la supervision du superviseur sélectionné
       const supervisedAgents = agents.filter(agent => 
@@ -2631,7 +2644,7 @@
     }
 
     // Filtrer par superviseur (admins uniquement)
-    if (isAdmin && supervisorFilter) {
+    if ((isAdmin || isSupervisorUser) && supervisorFilter) {
       filtered = filtered.filter(activity => {
         const agent = activity.agent || {};
         const matchById = agent.supervisor_id && String(agent.supervisor_id) === String(supervisorFilter);
@@ -3126,7 +3139,7 @@
     const filterIndicator = document.getElementById('filter-indicator');
 
     // Pour les agents, ne pas afficher l'indicateur de filtres (ils ne voient que leur projet)
-    if (!isAdmin) {
+    if (!hasExtendedAccess) {
       activeFiltersDiv.style.display = 'none';
       return;
     }
@@ -3159,7 +3172,7 @@
   // Effacer tous les filtres
   function clearFilters() {
     // Pour les agents, ne pas permettre d'effacer le filtre projet
-    if (!isAdmin) {
+    if (!hasExtendedAccess) {
       document.getElementById('status-filter').value = '';
     } else {
       const projectFilterElement = document.getElementById('project-filter');
