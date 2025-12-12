@@ -346,13 +346,14 @@
           const subordinateAgents = agents.filter(agent => agent.supervisor_id === currentUser.id);
           // Mettre à jour les options du filtre si nécessaire
         }
-      }
-      const agentFilter = document.getElementById('agent-filter') || document.getElementById('agent-select');
-      if (agentFilter && agentFilter.value) {
-        const selectedAgent = agents.find(a => a.id == agentFilter.value || a.email === agentFilter.value);
-        if (selectedAgent) {
-          const selectedAgentName = selectedAgent.name || `${selectedAgent.first_name || ''} ${selectedAgent.last_name || ''}`.trim() || selectedAgent.email;
-          filteredStats = filteredStats.filter(a => a.agent_name === selectedAgentName);
+        
+        // Filtrer par agent sélectionné
+        if (agentFilter.value) {
+          const selectedAgent = agents.find(a => a.id == agentFilter.value || a.email === agentFilter.value);
+          if (selectedAgent) {
+            const selectedAgentName = selectedAgent.name || `${selectedAgent.first_name || ''} ${selectedAgent.last_name || ''}`.trim() || selectedAgent.email;
+            filteredStats = filteredStats.filter(a => a.agent_name === selectedAgentName);
+          }
         }
       }
     }
