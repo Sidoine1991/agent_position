@@ -1828,16 +1828,17 @@
     }
   }
 
-  // Remplir le filtre des superviseurs (admins uniquement)
+  // Remplir le filtre des superviseurs (admins et superviseurs)
   function populateSupervisorFilter() {
     try {
       const supervisorSelect = document.getElementById('supervisor-filter');
       if (!supervisorSelect) return;
 
-      // Afficher le select pour les admins
+      // Afficher le select pour les admins et superviseurs
       supervisorSelect.style.display = 'block';
+      supervisorSelect.disabled = false;
 
-      // Charger la liste des superviseurs depuis /users (role = 'superviseur')
+      // Charger la liste des superviseurs depuis /users (rôle = 'superviseur' ou 'admin')
       (async () => {
         const uniqueSupervisors = new Map();
         try {
@@ -1846,9 +1847,23 @@
           if (res.ok) {
             const data = await res.json();
             const list = data?.data || data?.agents || [];
+            
+            // Ajouter l'utilisateur courant s'il est superviseur ou admin
+            if (currentUser && (currentUser.role === 'superviseur' || currentUser.role === 'supervisor' || currentUser.role === 'admin')) {
+              const key = currentUser.id || currentUser.email;
+              if (key) {
+                uniqueSupervisors.set(key, {
+                  id: currentUser.id,
+                  name: `${currentUser.first_name || ''} ${currentUser.last_name || ''}`.trim() || (currentUser.name || 'Moi'),
+                  email: currentUser.email || ''
+                });
+              }
+            }
+
+            // Ajouter les autres superviseurs
             list.forEach(u => {
               const roleNorm = String(u.role || '').trim().toLowerCase();
-              if (roleNorm === 'superviseur' || roleNorm === 'supervisor') {
+              if (roleNorm === 'superviseur' || roleNorm === 'supervisor' || roleNorm === 'admin') {
                 const key = u.id || u.email;
                 if (key && !uniqueSupervisors.has(key)) {
                   uniqueSupervisors.set(key, {
@@ -1860,11 +1875,16 @@
               }
             });
           }
-        } catch { }
+        } catch (error) {
+          console.error('Erreur lors du chargement des superviseurs:', error);
+        }
 
         supervisors = Array.from(uniqueSupervisors.values());
 
-        // Peupler le select avec les NOMS (valeur = id)
+        // Trier les superviseurs par nom
+        supervisors.sort((a, b) => a.name.localeCompare(b.name));
+
+        // Peupler le select avec les superviseurs
         supervisorSelect.innerHTML = '<option value="">Tous les superviseurs</option>';
         supervisors.forEach(sup => {
           const opt = document.createElement('option');
@@ -1872,8 +1892,15 @@
           opt.textContent = sup.name;
           supervisorSelect.appendChild(opt);
         });
+
+        // Sélectionner l'utilisateur courant par défaut si c'est un superviseur
+        if (currentUser && (currentUser.role === 'superviseur' || currentUser.role === 'supervisor' || currentUser.role === 'admin')) {
+          supervisorSelect.value = currentUser.id || '';
+        }
       })();
-    } catch { }
+    } catch (error) {
+      console.error('Erreur dans populateSupervisorFilter:', error);
+    }
   }
 
   // Afficher le filtre par agent
@@ -2540,13 +2567,39 @@
     }
 
     // Filtrer par agent (si sélectionné et utilisateur est admin/superviseur)
-    if (isAdmin && agentFilter) {
+    if ((isAdmin || isSupervisor) && agentFilter) {
       console.log('👤 Filtrage par agent:', agentFilter);
       filtered = filtered.filter(activity => {
         const agentId = String(activity.user_id || activity.agent_id || '');
         return agentId === String(agentFilter);
       });
       console.log(`   Résultat: ${filtered.length} activités après filtre agent`);
+    }
+    
+    // Filtrer par superviseur (si sélectionné et utilisateur est admin)
+    if ((isAdmin || isSupervisor) && supervisorFilter) {
+      console.log('👨‍💼 Filtrage par superviseur:', supervisorFilter);
+      // Récupérer les agents sous la supervision du superviseur sélectionné
+      const supervisedAgents = agents.filter(agent => 
+        String(agent.supervisor_id) === String(supervisorFilter) || 
+        String(agent.id) === String(supervisorFilter)
+      );
+      
+      if (supervisedAgents.length > 0) {
+        const supervisedAgentIds = supervisedAgents.map(a => String(a.id));
+        filtered = filtered.filter(activity => {
+          const agentId = String(activity.user_id || activity.agent_id || '');
+          return supervisedAgentIds.includes(agentId) || 
+                 agentId === String(supervisorFilter); // Inclure aussi le superviseur lui-même
+        });
+      } else if (supervisorFilter) {
+        // Si c'est un superviseur qui se filtre lui-même
+        filtered = filtered.filter(activity => {
+          const agentId = String(activity.user_id || activity.agent_id || '');
+          return agentId === String(supervisorFilter);
+        });
+      }
+      console.log(`   Résultat: ${filtered.length} activités après filtre superviseur`);
     }
 
     // Filtrer par projet - utiliser le filtre sélectionné
