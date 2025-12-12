@@ -134,9 +134,13 @@
 
     if (!tbody) return;
 
-    // Vérifier si l'utilisateur est un superadmin, admin ou superviseur
+    // Vérifier le rôle de l'utilisateur
     const userRole = currentUser?.role?.toLowerCase() || '';
-    const isSupervisor = userRole === 'superviseur' || userRole === 'superadmin' || userRole === 'admin';
+    const isSuperAdmin = userRole === 'superadmin';
+    const isAdmin = userRole === 'admin';
+    const isSupervisor = userRole === 'superviseur' || isSuperAdmin || isAdmin;
+    
+    console.log('🔑 Rôle utilisateur:', { userRole, isSuperAdmin, isAdmin, isSupervisor });
     
     // Pour les agents non-superviseurs, forcer le filtre sur leur projet et leur utilisateur
     if (!isSupervisor && currentUserId) {
@@ -174,8 +178,8 @@
       );
     }
     
-    // Pour les non-superviseurs, ne garder que leur propre entrée
-    if (!isSupervisor && currentUserId) {
+    // Pour les non-superviseurs et non-superadmins, ne garder que leur propre entrée
+    if ((!isSupervisor && !isSuperAdmin) && currentUserId) {
       projectAgents = projectAgents.filter(agent => agent.id === currentUserId);
     }
 
@@ -231,9 +235,11 @@
       });
     });
 
-    // Pour les non-superviseurs, filtrer les activités pour ne garder que celles de l'utilisateur connecté
+    // Filtrer les activités selon le rôle
     let activitiesToProcess = [...(rawActivities || [])];
-    if (!isSupervisor && currentUserId) {
+    
+    // Pour les non-superviseurs et non-superadmins, ne garder que les activités de l'utilisateur
+    if ((!isSupervisor && !isSuperAdmin) && currentUserId) {
       activitiesToProcess = activitiesToProcess.filter(activity => {
         const activityUserId = activity.user_id || activity.agent_id;
         return String(activityUserId) === String(currentUserId);
@@ -327,8 +333,16 @@
       filteredStats = filteredStats.filter(a => (a.normalized_project || normalizeProjectName(a.project_name)) === normalizedFilterProject);
     }
 
-    // Filtrer par agent si un filtre est sélectionné et que l'utilisateur est superviseur/admin
-    if (isSupervisor || isAdmin) {
+    // Filtrer par agent si un filtre est sélectionné et que l'utilisateur est superviseur/admin/superadmin
+    if (isSupervisor || isAdmin || isSuperAdmin) {
+      // Pour le superadmin, activer tous les filtres
+      if (isSuperAdmin) {
+        const agentFilter = document.getElementById('agent-filter') || document.getElementById('agent-select');
+        if (agentFilter) {
+          agentFilter.disabled = false;
+          agentFilter.title = 'Filtrer par agent';
+        }
+      }
       const agentFilter = document.getElementById('agent-filter') || document.getElementById('agent-select');
       if (agentFilter && agentFilter.value) {
         const selectedAgent = agents.find(a => a.id == agentFilter.value || a.email === agentFilter.value);
