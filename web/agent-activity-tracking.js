@@ -142,8 +142,8 @@
     
     console.log('🔑 Rôle utilisateur:', { userRole, isSuperAdmin, isAdmin, isSupervisor });
     
-    // Pour les agents non-superviseurs, forcer le filtre sur leur projet et leur utilisateur
-    if (!isSupervisor && currentUserId) {
+    // Pour les agents non-superviseurs et non-superadmins, forcer le filtre sur leur projet et leur utilisateur
+    if (!isSupervisor && !isSuperAdmin && currentUserId) {
       const currentAgent = agents.find(a => a.id === currentUserId);
       if (currentAgent) {
         // Mettre à jour le filtre de projet avec le projet de l'agent
@@ -335,12 +335,16 @@
 
     // Filtrer par agent si un filtre est sélectionné et que l'utilisateur est superviseur/admin/superadmin
     if (isSupervisor || isAdmin || isSuperAdmin) {
-      // Pour le superadmin, activer tous les filtres
-      if (isSuperAdmin) {
-        const agentFilter = document.getElementById('agent-filter') || document.getElementById('agent-select');
-        if (agentFilter) {
-          agentFilter.disabled = false;
-          agentFilter.title = 'Filtrer par agent';
+        // Activer les filtres pour les superadmins et les superviseurs
+      const agentFilter = document.getElementById('agent-filter') || document.getElementById('agent-select');
+      if (agentFilter) {
+        agentFilter.disabled = false;
+        agentFilter.title = isSuperAdmin ? 'Filtrer par agent (accès complet)' : 'Filtrer par agent (accès superviseur)';
+        
+        // Si c'est un superviseur (et pas un superadmin), filtrer pour ne montrer que ses subordonnés
+        if (isSupervisor && !isSuperAdmin && currentUser) {
+          const subordinateAgents = agents.filter(agent => agent.supervisor_id === currentUser.id);
+          // Mettre à jour les options du filtre si nécessaire
         }
       }
       const agentFilter = document.getElementById('agent-filter') || document.getElementById('agent-select');
