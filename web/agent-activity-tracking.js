@@ -134,8 +134,12 @@
 
     if (!tbody) return;
 
-    // Pour les agents non-admin, forcer le filtre sur leur projet et leur utilisateur
-    if (!isAdmin && currentUserId) {
+    // Vérifier si l'utilisateur est un superadmin, admin ou superviseur
+    const userRole = currentUser?.role?.toLowerCase() || '';
+    const isSupervisor = userRole === 'superviseur' || userRole === 'superadmin' || userRole === 'admin';
+    
+    // Pour les agents non-superviseurs, forcer le filtre sur leur projet et leur utilisateur
+    if (!isSupervisor && currentUserId) {
       const currentAgent = agents.find(a => a.id === currentUserId);
       if (currentAgent) {
         // Mettre à jour le filtre de projet avec le projet de l'agent
@@ -152,6 +156,12 @@
           agentFilter.disabled = true;
           agentFilter.title = 'Filtre d\'agent désactivé pour votre rôle';
         }
+
+        // Mettre à jour le titre pour indiquer que seules les données personnelles sont affichées
+        const titleElement = document.querySelector('h1, h2, h3, h4, h5, h6');
+        if (titleElement) {
+          titleElement.textContent = 'Mon suivi d\'activités';
+        }
       }
     }
 
@@ -164,8 +174,8 @@
       );
     }
     
-    // Pour les agents non-admin, ne garder que leur propre entrée
-    if (!isAdmin && currentUserId) {
+    // Pour les non-superviseurs, ne garder que leur propre entrée
+    if (!isSupervisor && currentUserId) {
       projectAgents = projectAgents.filter(agent => agent.id === currentUserId);
     }
 
@@ -186,7 +196,7 @@
           <td colspan="9" class="text-center py-4">
             <div class="alert alert-info">
               <i class="bi bi-info-circle me-2"></i>
-              Aucun agent trouvé pour ce projet
+              ${!isAdmin && currentUserId ? 'Aucune activité planifiée pour le moment' : 'Aucun agent trouvé pour ce projet'}
             </div>
           </td>
         </tr>
@@ -221,9 +231,19 @@
       });
     });
 
+    // Pour les non-superviseurs, filtrer les activités pour ne garder que celles de l'utilisateur connecté
+    let activitiesToProcess = [...(rawActivities || [])];
+    if (!isSupervisor && currentUserId) {
+      activitiesToProcess = activitiesToProcess.filter(activity => {
+        const activityUserId = activity.user_id || activity.agent_id;
+        return String(activityUserId) === String(currentUserId);
+      });
+      console.log(`🔒 Filtrage des activités pour l'utilisateur ${currentUserId}: ${activitiesToProcess.length} activités trouvées`);
+    }
+
     // Traiter les activités existantes
-    if (rawActivities && rawActivities.length > 0) {
-      rawActivities.forEach(activity => {
+    if (activitiesToProcess.length > 0) {
+      activitiesToProcess.forEach(activity => {
         // Récupérer le nom de l'agent
         let agentName = 'Agent inconnu';
         let agentRole = 'agent';
@@ -307,8 +327,8 @@
       filteredStats = filteredStats.filter(a => (a.normalized_project || normalizeProjectName(a.project_name)) === normalizedFilterProject);
     }
 
-    // Filtrer par agent si un filtre est sélectionné et que l'utilisateur est admin
-    if (isAdmin) {
+    // Filtrer par agent si un filtre est sélectionné et que l'utilisateur est superviseur/admin
+    if (isSupervisor || isAdmin) {
       const agentFilter = document.getElementById('agent-filter') || document.getElementById('agent-select');
       if (agentFilter && agentFilter.value) {
         const selectedAgent = agents.find(a => a.id == agentFilter.value || a.email === agentFilter.value);
@@ -319,8 +339,8 @@
       }
     }
 
-    // Filtrer par superviseur si un filtre est sélectionné et que l'utilisateur est admin
-    if (isAdmin) {
+    // Filtrer par superviseur si un filtre est sélectionné et que l'utilisateur est superviseur/admin
+    if (isSupervisor || isAdmin) {
       const supervisorFilter = document.getElementById('supervisor-filter');
       if (supervisorFilter && supervisorFilter.value) {
         const selectedSupervisorId = parseInt(supervisorFilter.value, 10);
