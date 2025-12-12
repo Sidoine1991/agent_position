@@ -1937,20 +1937,68 @@
 
   // Mettre à jour le filtre de projets du tableau de suivi
   function updateActivityProjectFilter() {
-    const projectFilter = document.getElementById('activity-project-filter');
-    if (!projectFilter) return;
+    // Essayer de trouver le sélecteur de projet dans les deux emplacements possibles
+    const projectFilter = document.getElementById('activity-project-filter') || document.getElementById('project-filter');
+    if (!projectFilter) {
+      console.warn('Élément de filtre de projet non trouvé');
+      return;
+    }
 
-    // Garder seulement l'option "Tous les projets"
-    projectFilter.innerHTML = '<option value="">Tous les projets</option>';
-
-    // Ajouter les projets uniques triés
-    const projectNames = projects.map(p => formatProjectName(p.name)).sort();
-    projectNames.forEach(projectName => {
-      const option = document.createElement('option');
-      option.value = projectName;
-      option.textContent = projectName;
-      projectFilter.appendChild(option);
+    // Garder une référence à la valeur actuellement sélectionnée
+    const currentValue = projectFilter.value;
+    
+    // Récupérer les projets uniques à partir des activités chargées
+    const activityProjects = new Set();
+    activities.forEach(activity => {
+      const projectName = activity.project_name || activity.projects?.name || activity.project;
+      if (projectName) {
+        activityProjects.add(projectName.trim());
+      }
     });
+    
+    // Ajouter également les projets déjà connus
+    projects.forEach(project => {
+      if (project.name) {
+        activityProjects.add(project.name.trim());
+      }
+    });
+    
+    // Convertir le Set en tableau et trier
+    const projectNames = Array.from(activityProjects).sort();
+    
+    // Sauvegarder l'état de sélection actuel
+    const isExpanded = document.activeElement === projectFilter;
+    
+    // Reconstruire la liste des options
+    projectFilter.innerHTML = '<option value="">Tous les projets</option>';
+    
+    // Ajouter chaque projet comme option
+    projectNames.forEach(projectName => {
+      if (projectName) { // Ne pas ajouter de valeurs vides
+        const option = document.createElement('option');
+        option.value = projectName;
+        option.textContent = projectName;
+        // Si c'est le projet de l'utilisateur non-admin, le sélectionner par défaut
+        if (!isAdmin && currentUserProject && projectName === currentUserProject) {
+          option.selected = true;
+        }
+        projectFilter.appendChild(option);
+      }
+    });
+    
+    // Restaurer la sélection précédente si elle existe toujours
+    if (currentValue && projectNames.includes(currentValue)) {
+      projectFilter.value = currentValue;
+    }
+    
+    // Si c'est un agent avec un projet spécifique, désactiver le filtre
+    if (!isAdmin && currentUserProject) {
+      projectFilter.disabled = true;
+      projectFilter.title = 'Filtre de projet désactivé - Vous ne voyez que votre projet';
+    } else {
+      projectFilter.disabled = false;
+      projectFilter.title = '';
+    }
   }
 
   // Appliquer automatiquement le filtre projet pour un agent
@@ -2031,20 +2079,22 @@
         toStr = sunday.toISOString().slice(0, 10);
       }
 
-      // Construire l'URL pour la période hebdomadaire
-      // MODIFIÉ: Ne plus appliquer automatiquement le filtre agent
+      // Construire l'URL pour la période
       let url = `${apiBase}/planifications?from=${fromStr}&to=${toStr}`;
+      
+      // Pour les agents non-admin, filtrer directement leurs activités
+      if (!isAdmin && currentUserId) {
+        url += `&user_id=${currentUserId}`;
+        console.log(`🔒 Chargement des activités pour l'agent ${currentUserId} uniquement`);
+      }
 
-      // Les filtres ne sont plus appliqués automatiquement
-      // L'utilisateur doit sélectionner un filtre et cliquer sur "Appliquer les filtres"
-      console.log('📡 Chargement de toutes les planifications (sans filtre automatique)');
+      console.log('📡 Chargement des planifications:', { url, isAdmin, currentUserId });
       console.log('📅 Période:', fromStr, 'à', toStr);
 
       const res = await fetch(url, { headers });
 
       if (res.status === 401) {
         console.warn('Token expiré ou invalide lors du chargement des activités');
-        // Afficher un message d'erreur au lieu de rediriger immédiatement
         showAuthError();
         return;
       }
@@ -2052,31 +2102,42 @@
       if (res.ok) {
         const data = await res.json();
         activities = extractArrayFromResponse(data, ['planifications', 'activities']);
+        
+        console.log(`📊 ${activities.length} activités chargées`, activities);
 
-        // Enrichir les activités avec infos agent si disponibles (pour filtre superviseur)
-        // (best-effort: si backend renvoie déjà l'agent/superviseur, on l'utilise)
-        const agentMap = new Map();
-        agents.forEach(a => agentMap.set(a.id, a));
-        activities.forEach(a => {
-          if (!a.agent && a.agent_id && agentMap.has(a.agent_id)) {
-            a.agent = agentMap.get(a.agent_id);
+        // Enrichir les activités avec les informations des agents
+        const agentMap = new Map(agents.map(a => [a.id, a]));
+        activities = activities.map(activity => {
+          // Ajouter les informations de l'agent à l'activité
+          const agentId = activity.user_id || activity.agent_id;
+          if (agentId && agentMap.has(agentId)) {
+            activity.agent = agentMap.get(agentId);
+            // S'assurer que project_name est défini pour le filtrage
+            if (!activity.project_name && activity.agent?.project_name) {
+              activity.project_name = activity.agent.project_name;
+            }
           }
+          return activity;
         });
 
-        // Appliquer automatiquement le filtre projet si c'est un agent
-        if (!isAdmin) {
-          // Le filtre est déjà appliqué via currentUserProject, on affiche directement
-          displayActivities();
-          updateStatistics();
-          updateFilterIndicator();
-        } else {
-          // Pour les admins, afficher toutes les activités
-          displayActivities();
-          updateStatistics();
-          updateFilterIndicator();
+        // Mettre à jour le filtre de projet avec les projets disponibles
+        updateActivityProjectFilter();
+        
+        // Pour les agents non-admin, appliquer automatiquement le filtre de leur projet
+        if (!isAdmin && currentUserProject) {
+          const projectFilter = document.getElementById('project-filter') || document.getElementById('activity-project-filter');
+          if (projectFilter) {
+            projectFilter.value = currentUserProject;
+            console.log(`🔍 Filtre projet appliqué automatiquement: ${currentUserProject}`);
+          }
         }
 
-        // Mettre à jour automatiquement le tableau de suivi des activités
+        // Afficher les activités avec les filtres appliqués
+        displayActivities();
+        updateStatistics();
+        updateFilterIndicator();
+        
+        // Mettre à jour le tableau de suivi des activités
         displayActivityFollowUp(activities);
       } else {
         throw new Error('Erreur lors du chargement des activités');
@@ -2365,7 +2426,7 @@
   // Filtrer les activités
   function filterActivities() {
     // Lire les valeurs de tous les filtres depuis les éléments du formulaire
-    const projectFilterElement = document.getElementById('project-filter');
+    const projectFilterElement = document.getElementById('project-filter') || document.getElementById('activity-project-filter');
     const projectFilter = projectFilterElement ? projectFilterElement.value : '';
 
     const statusFilterElement = document.getElementById('status-filter');
@@ -2386,16 +2447,27 @@
       statusFilter: statusFilter || '(tous)',
       supervisorFilter: supervisorFilter || '(tous)',
       weekFilter: weekFilter || '(toutes)',
-      totalActivities: activities.length
+      totalActivities: activities.length,
+      isAdmin: isAdmin,
+      currentUserId: currentUserId
     });
 
-    let filtered = activities;
+    let filtered = [...activities];
 
-    // Filtrer par agent (si sélectionné)
-    if (agentFilter) {
+    // Pour les agents non-admin, ne montrer que leurs propres activités
+    if (!isAdmin && currentUserId) {
+      filtered = filtered.filter(activity => {
+        const activityAgentId = String(activity.user_id || activity.agent_id || '');
+        return activityAgentId === String(currentUserId);
+      });
+      console.log(`🔒 Filtrage automatique pour l'agent ${currentUserId}: ${filtered.length} activités`);
+    }
+
+    // Filtrer par agent (si sélectionné et utilisateur est admin/superviseur)
+    if (isAdmin && agentFilter) {
       console.log('👤 Filtrage par agent:', agentFilter);
       filtered = filtered.filter(activity => {
-        const agentId = String(activity.user_id || activity.agent_id);
+        const agentId = String(activity.user_id || activity.agent_id || '');
         return agentId === String(agentFilter);
       });
       console.log(`   Résultat: ${filtered.length} activités après filtre agent`);
@@ -2403,11 +2475,22 @@
 
     // Filtrer par projet - utiliser le filtre sélectionné
     if (projectFilter) {
-      // Utiliser le filtre sélectionné par l'utilisateur
+      console.log('🏗️ Filtrage par projet:', projectFilter);
       filtered = filtered.filter(activity => {
-        const activityProjectName = activity.project_name || activity.projects?.name || '';
-        return activityProjectName === projectFilter;
+        // Essayer différentes propriétés possibles pour le nom du projet
+        const activityProjectName = (
+          activity.project_name || 
+          activity.projects?.name || 
+          activity.project || 
+          (activity.projects && activity.projects[0]?.name) ||
+          ''
+        ).toString().trim();
+        
+        const match = activityProjectName === projectFilter;
+        console.log(`   Projet activité: "${activityProjectName}" === "${projectFilter}" ? ${match}`);
+        return match;
       });
+      console.log(`   Résultat: ${filtered.length} activités après filtre projet`);
     }
 
     if (statusFilter) {
