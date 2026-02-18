@@ -380,6 +380,11 @@
                     
                     <form id="verificationForm" method="post" enctype="application/x-www-form-urlencoded" novalidate>
                         <div class="form-group">
+                            <label for="verification-email">Email *</label>
+                            <input type="email" id="verification-email" name="verification-email" required placeholder="votre@email.com">
+                        </div>
+                        
+                        <div class="form-group">
                             <label for="code">Code de validation *</label>
                             <input type="text" id="code" name="code" required placeholder="Code à 6 chiffres" maxlength="6">
                         </div>
@@ -398,8 +403,8 @@
                         <div style="background: #fff3cd; border: 1px solid #ffeaa7; border-radius: 8px; padding: 16px; margin-top: 20px;">
                             <p style="margin: 0; color: #856404; font-size: 14px; line-height: 1.4;">
                                 <strong>📧 Problème avec l'email ?</strong><br>
-                                Malgré votre connexion stable, le code n'arrive pas ?<br>
-                                <strong>Contactez le super admin :</strong><br>
+                                Si vous n'avez pas reçu le code, vous pouvez le renvoyer à votre adresse email ci-dessus.<br>
+                                <strong>Contactez le super admin en cas de problème persistant :</strong><br>
                                 📧 <a href="mailto:syebadokpo@gmail.com" style="color: #856404; text-decoration: underline;">syebadokpo@gmail.com</a><br>
                                 📞 <a href="tel:+2290196911346" style="color: #856404; text-decoration: underline;">+229 01 96 91 13 46</a><br>
                                 <em>Pour obtenir un code de vérification alternatif</em>
@@ -424,6 +429,14 @@
                 
                 <div class="login-link">
                     Déjà un compte ? <a href="/">Se connecter</a>
+                </div>
+                
+                <!-- Bouton pour ceux qui ont déjà un code -->
+                <div id="have-code-link" style="text-align: center; margin-top: 20px; color: #6b7280; font-size: 0.9rem;">
+                    Vous avez déjà reçu un code de verification ? 
+                    <button type="button" id="haveCodeBtn" style="background: none; border: none; color: #2563eb; cursor: pointer; text-decoration: underline; font-weight: 500; padding: 0; margin-left: 5px;">
+                        J'ai déjà un code de verification
+                    </button>
                 </div>
             </div>
         </div>

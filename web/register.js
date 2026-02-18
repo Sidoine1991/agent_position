@@ -14,6 +14,7 @@ const verifyBtn = document.getElementById('verifyBtn');
 const btnText = document.getElementById('btnText');
 const verifyBtnText = document.getElementById('verifyBtnText');
 const resendBtn = document.getElementById('resendBtn');
+const haveCodeBtn = document.getElementById('haveCodeBtn');
 
 // Fonction utilitaire pour les requêtes API
 // Configuration de l'API - utiliser Render en production sur Vercel
@@ -261,9 +262,15 @@ verificationForm.addEventListener('submit', async (e) => {
   
   const formData = new FormData(verificationForm);
   const code = formData.get('code');
+  const email = formData.get('verification-email') || currentEmail;
   
   if (!code || code.length !== 6) {
     showMessage('Veuillez entrer un code à 6 chiffres', 'error');
+    return;
+  }
+  
+  if (!email) {
+    showMessage('Veuillez entrer votre adresse email', 'error');
     return;
   }
   
@@ -274,7 +281,7 @@ verificationForm.addEventListener('submit', async (e) => {
     
     // Envoyer la requête de validation
     const result = await api('/verify', 'POST', {
-      email: currentEmail,
+      email: email,
       code: code
     });
     
@@ -300,13 +307,24 @@ resendBtn.addEventListener('click', async () => {
     resendBtn.textContent = '⏳ Envoi...';
     resendBtn.disabled = true;
     
+    // Récupérer l'email depuis le formulaire de validation
+    const verificationEmail = document.getElementById('verification-email');
+    const email = verificationEmail ? verificationEmail.value : currentEmail;
+    
+    if (!email) {
+      showMessage('Veuillez entrer votre adresse email', 'error');
+      resendBtn.textContent = 'Renvoyer le code';
+      resendBtn.disabled = false;
+      return;
+    }
+    
     // Renvoyer le code via endpoint dédié
-    const result = await api('/resend-code', 'POST', { email: currentEmail });
+    const result = await api('/resend-code', 'POST', { email: email });
     
     if (result.success) {
       showMessage('Nouveau code envoyé par email', 'success');
     } else {
-      showMessage('Erreur lors du renvoi du code', 'error');
+      showMessage(result.message || 'Erreur lors du renvoi du code', 'error');
     }
     
   } catch (error) {
@@ -348,8 +366,35 @@ document.addEventListener('DOMContentLoaded', function() {
   container.style.transform = 'translateY(20px)';
   
   setTimeout(() => {
-    container.style.transition = 'all 0.6s ease';
+    container.style.transition = 'all 0.5s ease';
     container.style.opacity = '1';
     container.style.transform = 'translateY(0)';
   }, 100);
+  
+  // Gestionnaire pour le bouton "J'ai déjà un code de verification"
+  if (haveCodeBtn) {
+    haveCodeBtn.addEventListener('click', function() {
+      // Afficher le formulaire de validation directement
+      showForm('verification');
+      
+      // Mettre à jour le titre pour indiquer qu'on peut entrer un code manuellement
+      const verificationTitle = document.querySelector('#verification-form .form-title');
+      const verificationSubtitle = document.querySelector('#verification-form .form-subtitle');
+      
+      if (verificationTitle) {
+        verificationTitle.textContent = '🔐 Valider votre compte';
+      }
+      
+      if (verificationSubtitle) {
+        verificationSubtitle.textContent = 'Entrez le code que vous avez reçu par email';
+      }
+      
+      // Vider le champ code pour éviter toute confusion
+      const codeInput = document.getElementById('code');
+      if (codeInput) {
+        codeInput.value = '';
+        codeInput.focus();
+      }
+    });
+  }
 });
