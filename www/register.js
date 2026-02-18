@@ -342,7 +342,27 @@ verificationForm.addEventListener('submit', async (e) => {
     if (result.success) {
       showForm('success');
     } else {
-      showMessage(result.message || 'Code invalide ou expiré', 'error');
+      // Gestion améliorée des erreurs
+      if (result.expired) {
+        // Code expiré - message spécifique
+        showMessage(result.message || 'Votre code a expiré. Veuillez demander un nouveau code.', 'error');
+        // Mettre le focus sur le bouton de renvoi
+        setTimeout(() => {
+          resendBtn.focus();
+        }, 1000);
+      } else if (result.invalid) {
+        // Code invalide - message spécifique
+        showMessage(result.message || 'Le code que vous avez entré est incorrect.', 'error');
+        // Vider le champ et remettre le focus
+        const codeInput = document.getElementById('code');
+        if (codeInput) {
+          codeInput.value = '';
+          codeInput.focus();
+        }
+      } else {
+        // Autre erreur
+        showMessage(result.message || 'Erreur lors de la validation. Veuillez réessayer.', 'error');
+      }
     }
     
   } catch (error) {

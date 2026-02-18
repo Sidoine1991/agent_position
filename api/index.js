@@ -1,6 +1,7 @@
 // API consolidée pour Vercel - Version Supabase uniquement
 const JWT_SECRET = process.env.JWT_SECRET || 'default-secret-change-in-production';
 const CORS_ORIGIN = process.env.CORS_ORIGIN || 'https://agent-position.vercel.app';
+const nodemailer = require('nodemailer');
 
 function getAllowedOrigin(req) {
   try {
@@ -178,7 +179,36 @@ function authenticateToken(req, res, next) {
 module.exports = async (req, res) => {
   try {
     // Extraire le chemin et la méthode de la requête
-    const { path = '', method = '' } = req;
+    // Support à la fois req.path (Vercel) et req.url (serveur local/Express)
+    let path = req.path;
+    const method = req.method || '';
+    
+    // Si req.path n'existe pas, extraire le chemin depuis req.url
+    if (!path && req.url) {
+      path = req.url.split('?')[0];
+    }
+    
+    // Fallback si ni path ni url ne sont disponibles
+    if (!path) {
+      path = '';
+    }
+    
+    // Logging détaillé pour toutes les requêtes (surtout pour debug)
+    console.log('📥 Requête reçue:', {
+      method,
+      path,
+      url: req.url,
+      pathFromReq: req.path,
+      headers: {
+        'content-type': req.headers['content-type'],
+        'authorization': req.headers['authorization'] ? 'Présent' : 'Absent'
+      }
+    });
+    
+    // Debug logging pour les routes agents
+    if (path.includes('/agents/') && method === 'POST') {
+      console.log('🔍 POST request to agents route:', { path, method, url: req.url, pathFromReq: req.path });
+    }
     
     // Gestion CORS
     if (corsHandler(req, res)) return;
@@ -218,6 +248,532 @@ module.exports = async (req, res) => {
       } catch (e) {
         return res.status(200).json({ status: 'ERROR', database: 'Supabase', connected: false, reason: e?.message || 'unknown' });
       }
+    }
+
+    // Fonction helper pour créer un HTML simple (fallback)
+    function createSimpleReportHTML(report, agentName, period) {
+      const presence = report.presence || {};
+      const activities = report.activities || {};
+      const missions = report.missions || [];
+      
+      return `<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Rapport Mensuel - ${agentName}</title>
+  <style>
+    body { font-family: Arial, sans-serif; padding: 20px; background: #f5f5f5; }
+    .container { max-width: 1200px; margin: 0 auto; background: white; padding: 30px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+    h1 { color: #2563eb; border-bottom: 3px solid #2563eb; padding-bottom: 10px; }
+    h2 { color: #374151; margin-top: 30px; margin-bottom: 15px; }
+    .section { margin: 20px 0; padding: 15px; background: #f8f9fa; border-radius: 5px; }
+    table { border-collapse: collapse; width: 100%; margin: 15px 0; }
+    th, td { border: 1px solid #ddd; padding: 12px; text-align: left; }
+    th { background-color: #2563eb; color: white; font-weight: 600; }
+    .metric { font-size: 1.2em; font-weight: bold; color: #2563eb; }
+    .value { font-size: 1.5em; color: #10b981; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>📊 Rapport Mensuel - ${agentName}</h1>
+    <p><strong>Période:</strong> ${period}</p>
+    <p><strong>Date de génération:</strong> ${new Date().toLocaleDateString('fr-FR')}</p>
+    
+    <div class="section">
+      <h2>📅 Présence</h2>
+      <p class="metric">Taux de présence: <span class="value">${(presence.presenceRate || 0).toFixed(1)}%</span></p>
+      <p>Jours présents: ${presence.workedDays || 0} / ${presence.workingDays || 22}</p>
+      <p>Jours permissionnaires: ${presence.permissionDays || 0}</p>
+    </div>
+    
+    <div class="section">
+      <h2>⏱️ Temps Terrain</h2>
+      <p class="metric">Total: <span class="value">${(presence.fieldTimeHours || 0).toFixed(1)}h</span></p>
+      <p>Nombre de missions: ${missions.length || 0}</p>
+    </div>
+    
+    <div class="section">
+      <h2>✅ Activités</h2>
+      <p>Planifiées: ${activities.total || 0}</p>
+      <p>Réalisées: ${activities.performance?.realized || 0}</p>
+      <p>Partiellement réalisées: ${activities.performance?.partiallyRealized || 0}</p>
+      <p>En cours: ${activities.performance?.inProgress || 0}</p>
+      <p>TEP: ${(activities.performance?.executionRate || 0).toFixed(1)}%</p>
+    </div>
+    
+    ${missions.length > 0 ? `
+    <div class="section">
+      <h2>🎯 Missions</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Description</th>
+            <th>Statut</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${missions.slice(0, 10).map(m => `
+            <tr>
+              <td>${m.date || '-'}</td>
+              <td>${m.description || m.name || '-'}</td>
+              <td>${m.status || '-'}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+    ` : ''}
+    
+    <div style="margin-top: 30px; padding-top: 20px; border-top: 2px solid #e5e7eb; text-align: center; color: #6b7280;">
+      <p>Rapport généré automatiquement par le système Presence CCR-B</p>
+    </div>
+  </div>
+</body>
+</html>`;
+    }
+
+    // Endpoint simplifié : génère le rapport, le télécharge et l'envoie par email
+    if (path === '/api/agents/send-report' && method === 'POST') {
+      console.log('📧 Endpoint send-report appelé (génération + téléchargement + envoi)');
+      console.log('📧 Données reçues:', { agentId: req.body?.agentId, email: req.body?.email, month: req.body?.month });
+      return authenticateToken(req, res, async () => {
+        try {
+          const { agentId, email, month, projectName, downloadOnly } = req.body;
+
+          console.log('📧 Paramètres après authentification:', { agentId, email, month, projectName, downloadOnly });
+
+          if (!agentId || !month) {
+            console.error('❌ Paramètres manquants:', { agentId, month });
+            return res.status(400).json({
+              success: false,
+              error: 'agentId et month requis'
+            });
+          }
+
+          if (!supabaseClient) {
+            return res.status(500).json({
+              success: false,
+              error: 'Supabase non configuré'
+            });
+          }
+
+          // Étape 1: Récupérer les infos de l'agent
+          console.log('🔍 Recherche de l\'agent avec ID:', agentId);
+          const { data: agentData, error: agentError } = await supabaseClient
+            .from('agents')
+            .select('id, email, name, first_name, last_name')
+            .eq('id', agentId)
+            .single();
+
+          if (agentError) {
+            console.error('❌ Erreur lors de la recherche de l\'agent:', agentError);
+            return res.status(404).json({
+              success: false,
+              error: `Agent non trouvé: ${agentError.message}`
+            });
+          }
+
+          if (!agentData) {
+            console.error('❌ Agent non trouvé avec ID:', agentId);
+            return res.status(404).json({
+              success: false,
+              error: 'Agent non trouvé'
+            });
+          }
+
+          console.log('✅ Agent trouvé:', { id: agentData.id, name: agentData.name, email: agentData.email });
+
+          const agentName = agentData.name || `${agentData.first_name || ''} ${agentData.last_name || ''}`.trim() || 'Agent';
+          const agentEmail = email || agentData.email;
+
+          // Étape 2: Générer le rapport
+          console.log(`📊 Génération du rapport pour l'agent ${agentId}, mois ${month}, projet: ${projectName || 'tous'}`);
+          let report;
+          try {
+            report = await buildAgentMonthlyReport({
+              supabaseClient,
+              agentId,
+              monthValue: month,
+              projectName: projectName || null,
+              includeAiSummary: false,
+              geminiApiKey: process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY,
+              requester: req.user
+            });
+            console.log('✅ Rapport généré avec succès:', { success: report?.success, hasData: !!report });
+          } catch (reportError) {
+            console.error('❌ Erreur lors de la génération du rapport:', reportError);
+            return res.status(500).json({
+              success: false,
+              error: `Erreur lors de la génération du rapport: ${reportError.message}`,
+              details: process.env.NODE_ENV === 'development' ? reportError.stack : undefined
+            });
+          }
+
+          if (!report || report.success === false) {
+            console.error('❌ Rapport invalide ou échoué:', { success: report?.success, error: report?.error });
+            return res.status(500).json({
+              success: false,
+              error: report?.error || 'Erreur lors de la génération du rapport'
+            });
+          }
+
+          // Étape 3: Générer le HTML du rapport
+          const periodLabel = report.meta?.month?.label || month;
+          console.log('📄 Génération du HTML du rapport pour:', { agentName, periodLabel });
+          
+          let reportHtml;
+          try {
+            // Vérifier si la fonction generateReportHTML existe
+            if (typeof generateReportHTML === 'function') {
+              reportHtml = generateReportHTML(report, agentName, periodLabel);
+              console.log('✅ HTML généré avec generateReportHTML, taille:', reportHtml?.length || 0);
+            } else {
+              // Fallback: créer un HTML simple si la fonction n'existe pas
+              console.warn('⚠️ generateReportHTML non disponible, création d\'un HTML simple');
+              reportHtml = createSimpleReportHTML(report, agentName, periodLabel);
+              console.log('✅ HTML simple créé, taille:', reportHtml?.length || 0);
+            }
+          } catch (htmlError) {
+            console.error('❌ Erreur lors de la génération du HTML:', htmlError);
+            console.error('❌ Stack:', htmlError.stack);
+            // Créer un HTML de secours
+            reportHtml = createSimpleReportHTML(report, agentName, periodLabel);
+            console.log('✅ HTML de secours créé');
+          }
+          
+          if (!reportHtml || reportHtml.length === 0) {
+            console.error('❌ Le HTML généré est vide!');
+            return res.status(500).json({
+              success: false,
+              error: 'Erreur: Le HTML du rapport est vide'
+            });
+          }
+          
+          const fileName = `Rapport_${agentName.replace(/[^a-zA-Z0-9À-ÿ\s]/g, '').replace(/\s+/g, '_')}_${month.replace(/[^a-zA-Z0-9À-ÿ\s]/g, '').replace(/\s+/g, '_')}.html`;
+          console.log('📁 Nom du fichier:', fileName);
+
+          // Si downloadOnly, retourner le fichier HTML pour téléchargement
+          if (downloadOnly) {
+            res.setHeader('Content-Type', 'text/html; charset=utf-8');
+            res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+            return res.send(reportHtml);
+          }
+
+          // Sinon, envoyer par email
+          if (!agentEmail || !agentEmail.includes('@')) {
+            return res.status(400).json({
+              success: false,
+              error: 'Email de l\'agent requis pour l\'envoi'
+            });
+          }
+
+          if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+            return res.status(500).json({
+              success: false,
+              error: 'Configuration email manquante sur le serveur'
+            });
+          }
+
+          // Étape 4: Envoyer l'email
+          console.log('📧 Configuration du transporteur email...');
+          const transporter = nodemailer.createTransport({
+            service: 'gmail',
+            auth: {
+              user: process.env.EMAIL_USER,
+              pass: process.env.EMAIL_PASS
+            },
+            tls: {
+              rejectUnauthorized: false
+            }
+          });
+
+          console.log('🔐 Vérification de la connexion email...');
+          try {
+            await transporter.verify();
+            console.log('✅ Connexion email vérifiée');
+          } catch (verifyError) {
+            console.error('❌ Erreur de vérification email:', verifyError);
+            return res.status(500).json({
+              success: false,
+              error: `Erreur de connexion au serveur email: ${verifyError.message}`
+            });
+          }
+
+          const mailOptions = {
+            from: `"Presence CCR-B" <${process.env.EMAIL_USER}>`,
+            to: agentEmail,
+            subject: `Rapport Mensuel - ${agentName} - ${periodLabel}`,
+            html: `
+              <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+                <div style="text-align: center; margin-bottom: 30px;">
+                  <h1 style="color: #2563eb; margin-bottom: 10px;">Presence CCR-B</h1>
+                  <h2 style="color: #374151; margin: 0;">Rapport Mensuel</h2>
+                </div>
+                
+                <div style="background: #f8fafc; padding: 20px; border-radius: 10px; margin-bottom: 20px;">
+                  <p style="margin: 0 0 15px 0; color: #374151;">
+                    Bonjour ${agentName},
+                  </p>
+                  <p style="margin: 0 0 15px 0; color: #374151;">
+                    Votre rapport mensuel pour la période <strong>${periodLabel}</strong> est disponible en pièce jointe.
+                  </p>
+                  <p style="margin: 15px 0 0 0; color: #6b7280; font-size: 14px;">
+                    Vous pouvez ouvrir le fichier HTML dans votre navigateur pour consulter votre rapport détaillé.
+                  </p>
+                </div>
+                
+                <div style="text-align: center; color: #6b7280; font-size: 12px; margin-top: 30px;">
+                  <p>Cet email a été généré automatiquement par le système Presence CCR-B.</p>
+                  <p>Pour toute question, contactez votre superviseur.</p>
+                </div>
+              </div>
+            `,
+            attachments: [
+              {
+                filename: fileName,
+                content: reportHtml,
+                contentType: 'text/html'
+              }
+            ]
+          };
+
+          console.log(`📧 Envoi du rapport mensuel à ${agentEmail} pour l'agent ${agentId}`);
+          console.log(`📧 Options email:`, { 
+            to: agentEmail, 
+            subject: mailOptions.subject,
+            attachmentSize: reportHtml.length,
+            fileName: fileName
+          });
+          
+          let info;
+          try {
+            info = await transporter.sendMail(mailOptions);
+            console.log(`✅ Rapport envoyé avec succès! Message ID: ${info.messageId}`);
+          } catch (sendError) {
+            console.error('❌ Erreur lors de l\'envoi de l\'email:', sendError);
+            console.error('❌ Détails:', { 
+              message: sendError.message, 
+              code: sendError.code,
+              command: sendError.command,
+              response: sendError.response
+            });
+            return res.status(500).json({
+              success: false,
+              error: `Erreur lors de l'envoi de l'email: ${sendError.message}`,
+              details: process.env.NODE_ENV === 'development' ? sendError.stack : undefined
+            });
+          }
+
+          return res.json({
+            success: true,
+            message: `Rapport envoyé avec succès à ${agentName}`,
+            messageId: info.messageId,
+            fileName: fileName,
+            reportHtml: reportHtml // Inclure le HTML pour téléchargement côté client
+          });
+
+        } catch (error) {
+          console.error('❌ Erreur lors de l\'envoi du rapport:', error);
+          return res.status(500).json({
+            success: false,
+            error: error.message || 'Erreur lors de l\'envoi du rapport'
+          });
+        }
+      });
+    }
+
+    // Endpoint pour envoyer les rapports mensuels à tous les agents d'un projet
+    // Vérifier cette route tôt pour éviter qu'elle soit interceptée par d'autres routes
+    const normalizedPath = (path || '').replace(/\/$/, '');
+    const isSendAllReportsRoute = normalizedPath === '/api/agents/send-all-reports-email' || 
+                                  normalizedPath === '/agents/send-all-reports-email' ||
+                                  normalizedPath.endsWith('/send-all-reports-email');
+    
+    if (isSendAllReportsRoute && method === 'POST') {
+      console.log('✅ Route send-all-reports-email MATCHÉE (early check) avec path:', path, 'normalized:', normalizedPath);
+      return authenticateToken(req, res, async () => {
+        try {
+          const { projectName, month } = req.body;
+          console.log('📧 Données reçues:', { projectName, month });
+
+          if (!projectName || !month) {
+            return res.status(400).json({
+              success: false,
+              error: 'Nom du projet et mois requis'
+            });
+          }
+
+          if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+            return res.status(500).json({
+              success: false,
+              error: 'Configuration email manquante sur le serveur'
+            });
+          }
+
+          if (!supabaseClient) {
+            return res.status(500).json({
+              success: false,
+              error: 'Supabase non configuré'
+            });
+          }
+
+          // Récupérer tous les agents du projet
+          console.log('🔍 Recherche des agents pour le projet:', projectName);
+          const { data: agents, error: agentsError } = await supabaseClient
+            .from('agents')
+            .select('id, email, name, first_name, last_name, project_name, project')
+            .or(`project_name.ilike.%${projectName}%,project.ilike.%${projectName}%`);
+          
+          console.log('📋 Agents trouvés:', agents?.length || 0);
+
+          if (agentsError) {
+            console.error('Erreur récupération agents:', agentsError);
+            throw agentsError;
+          }
+
+          if (!agents || agents.length === 0) {
+            return res.json({
+              success: false,
+              error: 'Aucun agent trouvé pour ce projet'
+            });
+          }
+
+          const results = {
+            total: agents.length,
+            sent: 0,
+            failed: 0,
+            errors: []
+          };
+
+          // Créer le transporteur email une seule fois
+          const transporter = nodemailer.createTransport({
+            service: 'gmail',
+            auth: {
+              user: process.env.EMAIL_USER,
+              pass: process.env.EMAIL_PASS
+            },
+            tls: {
+              rejectUnauthorized: false
+            }
+          });
+
+          await transporter.verify();
+
+          // Envoyer le rapport à chaque agent
+          for (const agent of agents) {
+            try {
+              const agentId = agent.id;
+              const agentEmail = agent.email;
+              const agentName = agent.name || `${agent.first_name || ''} ${agent.last_name || ''}`.trim() || 'Agent';
+
+              if (!agentEmail || !agentEmail.includes('@')) {
+                results.failed++;
+                results.errors.push({
+                  agentId,
+                  agentName,
+                  error: 'Email invalide ou manquant'
+                });
+                continue;
+              }
+
+              // Générer le rapport pour cet agent
+              console.log(`📊 Génération du rapport pour l'agent ${agentId} (${agentName}), mois ${month}`);
+              const report = await buildAgentMonthlyReport({
+                supabaseClient,
+                agentId,
+                monthValue: month,
+                projectName: projectName,
+                includeAiSummary: false,
+                geminiApiKey: process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY,
+                requester: req.user
+              });
+
+              if (!report || report.success === false) {
+                results.failed++;
+                results.errors.push({
+                  agentId,
+                  agentName,
+                  error: report?.error || 'Erreur lors de la génération du rapport'
+                });
+                continue;
+              }
+
+              // Générer le HTML du rapport
+              const periodLabel = report.meta?.month?.label || month;
+              const reportHtml = generateReportHTML(report, agentName, periodLabel);
+
+              // Envoyer l'email
+              const fileName = `Rapport_${agentName.replace(/[^a-zA-Z0-9À-ÿ\s]/g, '').replace(/\s+/g, '_')}_${month.replace(/[^a-zA-Z0-9À-ÿ\s]/g, '').replace(/\s+/g, '_')}.html`;
+
+              const mailOptions = {
+                from: `"Presence CCR-B" <${process.env.EMAIL_USER}>`,
+                to: agentEmail,
+                subject: `Rapport Mensuel - ${agentName} - ${periodLabel}`,
+                html: `
+                  <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+                    <div style="text-align: center; margin-bottom: 30px;">
+                      <h1 style="color: #2563eb; margin-bottom: 10px;">Presence CCR-B</h1>
+                      <h2 style="color: #374151; margin: 0;">Rapport Mensuel</h2>
+                    </div>
+                    
+                    <div style="background: #f8fafc; padding: 20px; border-radius: 10px; margin-bottom: 20px;">
+                      <p style="margin: 0 0 15px 0; color: #374151;">
+                        Bonjour ${agentName},
+                      </p>
+                      <p style="margin: 0 0 15px 0; color: #374151;">
+                        Votre rapport mensuel pour la période <strong>${periodLabel}</strong> est disponible en pièce jointe.
+                      </p>
+                      <p style="margin: 15px 0 0 0; color: #6b7280; font-size: 14px;">
+                        Vous pouvez ouvrir le fichier HTML dans votre navigateur pour consulter votre rapport détaillé.
+                      </p>
+                    </div>
+                    
+                    <div style="text-align: center; color: #6b7280; font-size: 12px; margin-top: 30px;">
+                      <p>Cet email a été généré automatiquement par le système Presence CCR-B.</p>
+                      <p>Pour toute question, contactez votre superviseur.</p>
+                    </div>
+                  </div>
+                `,
+                attachments: [
+                  {
+                    filename: fileName,
+                    content: reportHtml,
+                    contentType: 'text/html'
+                  }
+                ]
+              };
+
+              await transporter.sendMail(mailOptions);
+              results.sent++;
+              console.log(`✅ Rapport envoyé à ${agentEmail} (${agentName})`);
+
+            } catch (agentError) {
+              console.error(`❌ Erreur pour l'agent ${agent.id}:`, agentError);
+              results.failed++;
+              results.errors.push({
+                agentId: agent.id,
+                agentName: agent.name || agent.email,
+                error: agentError.message || 'Erreur inconnue'
+              });
+            }
+          }
+
+          return res.json({
+            success: true,
+            message: `Rapports envoyés: ${results.sent}/${results.total} réussis`,
+            results
+          });
+
+        } catch (error) {
+          console.error('❌ Erreur lors de l\'envoi des rapports:', error);
+          return res.status(500).json({
+            success: false,
+            error: error.message || 'Erreur lors de l\'envoi des rapports'
+          });
+        }
+      });
     }
 
     // Login
@@ -520,7 +1076,12 @@ module.exports = async (req, res) => {
 
       if (error) throw error;
       if (!users || users.length === 0) {
-        return res.status(400).json({ error: 'Code invalide ou expiré' });
+        return res.status(400).json({ 
+          error: 'Code invalide',
+          message: 'Le code que vous avez entré est incorrect. Veuillez vérifier le code reçu par email ou demander un nouveau code en cliquant sur "Renvoyer le code"',
+          invalid: true,
+          can_resend: true
+        });
       }
 
       const user = users[0];
@@ -529,7 +1090,12 @@ module.exports = async (req, res) => {
       const now = new Date();
       const expiresAt = new Date(user.verification_expires);
       if (now > expiresAt) {
-        return res.status(400).json({ error: 'Code expiré' });
+        return res.status(400).json({ 
+          error: 'Code expiré',
+          message: 'Votre code de verification a expiré. Veuillez demander un nouveau code en cliquant sur "Renvoyer le code" ou contactez le super admin : syebadokpo@gmail.com ou +229 01 96 91 13 46',
+          expired: true,
+          can_resend: true
+        });
       }
 
       // Activer le compte
@@ -1077,6 +1643,159 @@ module.exports = async (req, res) => {
       });
       return;
     }
+
+    // Fonction helper pour générer le HTML du rapport (doit être définie avant les endpoints)
+    function generateReportHTML(report, agentName, period) {
+      const presence = report.presence || {};
+      const activities = report.activities || {};
+      return `<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Rapport Mensuel - ${agentName} - ${period}</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body { font-family: Arial, sans-serif; padding: 20px; background: #f8f9fa; }
+    .report-section { margin-bottom: 20px; padding: 20px; background: white; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+    h1, h2 { color: #2563eb; }
+    .metric { display: inline-block; margin: 10px; padding: 15px; background: #f8f9fa; border-radius: 5px; min-width: 150px; }
+    .metric-value { font-size: 24px; font-weight: bold; color: #2563eb; }
+    .metric-label { font-size: 14px; color: #6b7280; }
+  </style>
+</head>
+<body>
+  <h1>Rapport Mensuel - ${agentName}</h1>
+  <h2>Période: ${period}</h2>
+  <div class="report-section">
+    <h3>Présence</h3>
+    <div class="metric">
+      <div class="metric-value">${presence.presenceRate || 0}%</div>
+      <div class="metric-label">Taux de présence</div>
+    </div>
+    <div class="metric">
+      <div class="metric-value">${presence.workedDays || 0}/${presence.workingDays || 0}</div>
+      <div class="metric-label">Jours travaillés</div>
+    </div>
+  </div>
+  <div class="report-section">
+    <h3>Activités</h3>
+    <div class="metric">
+      <div class="metric-value">${activities.performance?.executionRate || 0}%</div>
+      <div class="metric-label">TEP</div>
+    </div>
+    <div class="metric">
+      <div class="metric-value">${activities.total || 0}</div>
+      <div class="metric-label">Planifiées</div>
+    </div>
+    <div class="metric">
+      <div class="metric-value">${activities.performance?.realized || 0}</div>
+      <div class="metric-label">Réalisées</div>
+    </div>
+  </div>
+</body>
+</html>`;
+    }
+
+    // Endpoint pour envoyer le rapport mensuel par email
+    if (path === '/api/agents/send-report-email' && method === 'POST') {
+      authenticateToken(req, res, async () => {
+        try {
+          const { agentId, email, month, reportHtml, agentName, period } = req.body;
+
+          if (!email || !reportHtml) {
+            return res.status(400).json({
+              success: false,
+              error: 'Email et contenu du rapport requis'
+            });
+          }
+
+          if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+            console.warn('⚠️ Configuration email manquante - EMAIL_USER et EMAIL_PASS requis');
+            return res.status(500).json({
+              success: false,
+              error: 'Configuration email manquante sur le serveur'
+            });
+          }
+
+          // Créer le transporteur email
+          const transporter = nodemailer.createTransport({
+            service: 'gmail',
+            auth: {
+              user: process.env.EMAIL_USER,
+              pass: process.env.EMAIL_PASS
+            },
+            tls: {
+              rejectUnauthorized: false
+            }
+          });
+
+          // Vérifier la connexion
+          await transporter.verify();
+
+          // Préparer le nom du fichier
+          const fileName = `Rapport_${(agentName || 'Agent').replace(/[^a-zA-Z0-9À-ÿ\s]/g, '').replace(/\s+/g, '_')}_${(period || month || new Date().toISOString().slice(0, 7)).replace(/[^a-zA-Z0-9À-ÿ\s]/g, '').replace(/\s+/g, '_')}.html`;
+
+          // Options de l'email
+          const mailOptions = {
+            from: `"Presence CCR-B" <${process.env.EMAIL_USER}>`,
+            to: email,
+            subject: `Rapport Mensuel - ${agentName || 'Agent'} - ${period || month || 'Mois'}`,
+            html: `
+              <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+                <div style="text-align: center; margin-bottom: 30px;">
+                  <h1 style="color: #2563eb; margin-bottom: 10px;">Presence CCR-B</h1>
+                  <h2 style="color: #374151; margin: 0;">Rapport Mensuel</h2>
+                </div>
+                
+                <div style="background: #f8fafc; padding: 20px; border-radius: 10px; margin-bottom: 20px;">
+                  <p style="margin: 0 0 15px 0; color: #374151;">
+                    Bonjour ${agentName || 'Agent'},
+                  </p>
+                  <p style="margin: 0 0 15px 0; color: #374151;">
+                    Votre rapport mensuel pour la période <strong>${period || month || 'Mois'}</strong> est disponible en pièce jointe.
+                  </p>
+                  <p style="margin: 15px 0 0 0; color: #6b7280; font-size: 14px;">
+                    Vous pouvez ouvrir le fichier HTML dans votre navigateur pour consulter votre rapport détaillé.
+                  </p>
+                </div>
+                
+                <div style="text-align: center; color: #6b7280; font-size: 12px; margin-top: 30px;">
+                  <p>Cet email a été généré automatiquement par le système Presence CCR-B.</p>
+                  <p>Pour toute question, contactez votre superviseur.</p>
+                </div>
+              </div>
+            `,
+            attachments: [
+              {
+                filename: fileName,
+                content: reportHtml,
+                contentType: 'text/html'
+              }
+            ]
+          };
+
+          // Envoyer l'email
+          console.log(`📧 Envoi du rapport mensuel à ${email} pour l'agent ${agentId}, période ${month}`);
+          const info = await transporter.sendMail(mailOptions);
+          console.log(`✅ Rapport envoyé avec succès! Message ID: ${info.messageId}`);
+
+          return res.json({
+            success: true,
+            message: 'Rapport envoyé avec succès',
+            messageId: info.messageId
+          });
+
+        } catch (error) {
+          console.error('❌ Erreur lors de l\'envoi du rapport par email:', error);
+          return res.status(500).json({
+            success: false,
+            error: error.message || 'Erreur lors de l\'envoi de l\'email'
+          });
+        }
+      });
+      return;
+    }
+
 
     if (path === '/api/planifications' && method === 'POST') {
       authenticateToken(req, res, async () => {
@@ -4134,8 +4853,20 @@ if (path.startsWith('/api/agent/achievements') && method === 'GET') {
     console.log('=== ROUTE NON TROUVÉE ===');
     console.log('Méthode:', method);
     console.log('Chemin:', path);
+    console.log('URL complète:', req.url);
     console.log('En-têtes:', req.headers);
     console.log('Paramètres de requête:', req.query);
+    
+    // Envoyer une réponse 404 appropriée
+    return res.status(404).json({
+      success: false,
+      error: `Route non trouvée: ${method} ${path}`,
+      availableRoutes: process.env.NODE_ENV === 'development' ? [
+        'POST /api/agents/send-all-reports-email',
+        'POST /api/agents/send-report-email',
+        'GET /api/agents/monthly-report'
+      ] : undefined
+    });
   
   } catch (error) {
     console.error('Erreur non gérée dans le gestionnaire principal:', error);
