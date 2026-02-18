@@ -93,9 +93,9 @@ async function sendVerificationEmail(email, code, newAccountEmail = null) {
   }
 
   const mailOptions = {
-    from: process.env.EMAIL_USER,
+    from: `"Presence CCR-B" <${process.env.EMAIL_USER}>`,
     to: email,
-    subject: 'Vérification de compte Presence CCR-B',
+    subject: `[IMPORTANT] Code de vérification - Presence CCR-B`,
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
         <div style="text-align: center; margin-bottom: 30px;">

@@ -1,0 +1,107 @@
+📧 GUIDE DE VÉRIFICATION PAR EMAIL
+
+🎯 INSTRUCTIONS POUR LES AGENTS
+
+📥 ÉTAPE 1 : INSCRIPTION
+1. Remplissez le formulaire d'inscription
+2. Cliquez sur "Créer mon compte"
+3. Un email de vérification est envoyé immédiatement
+
+🔍 ÉTAPE 2 : TROUVER L'EMAIL
+
+📧 OÙ CHERCHER L'EMAIL :
+
+1. BOÎTE DE RÉCEPTION PRINCIPALE
+- Sujet : [IMPORTANT] Code de vérification - Presence CCR-B
+- Expéditeur : Presence CCR-B
+
+2. DOSSIER SPAM/INDÉSIRABLES
+- Allez dans votre dossier Spam/Indésirables
+- Cherchez l'email avec le sujet ci-dessus
+- Si trouvé, marquez-le comme "Non spam"
+
+3. DOSSIER PROMOTIONS/SOCIAL
+- Certains fournisseurs classifient mal les emails
+- Vérifiez aussi ces dossiers
+
+⚠️ ÉTAPE 3 : SI VOUS NE TROUVEZ PAS L'EMAIL
+
+🔧 SOLUTIONS RAPIDES :
+
+1. RENVOYER LE CODE
+- Retournez sur la page de vérification
+- Cliquez sur "Renvoyer le code"
+- Entrez votre email
+- Un nouveau code sera envoyé
+
+2. VÉRIFIER L'ADRESSE EMAIL
+- Assurez-vous qu'il n'y a pas de faute de frappe
+- Vérifiez que l'email est correct
+
+3. AJOUTER EN CONTACT SÛR
+- Ajoutez "Presence CCR-B" à vos contacts
+- Ajoutez l'expéditeur en "expéditeur sûr"
+
+🔑 ÉTAPE 4 : SAISIR LE CODE
+
+1. Le code est à 6 chiffres
+2. Entrez-le dans le champ prévu
+3. Cliquez sur "Valider mon compte"
+
+⏰ Le code expire dans 24 heures
+
+🆘 ÉTAPE 5 : EN CAS DE PROBLÈME
+
+📞 CONTACTEZ LE SUPPORT :
+
+Super Admin :
+📧 Email : syebadokpo@gmail.com
+📱 Téléphone : +229 01 96 91 13 46
+
+Développeur :
+📧 Email : syebadokpo@gmail.com
+📱 Téléphone : +229 01 96 91 13 46
+
+💡 CONSEILS IMPORTANTS
+
+🛡️ SÉCURITÉ :
+- Ne partagez jamais votre code de vérification
+- Le code est personnel et unique
+- Ne l'entrez que sur le site officiel
+
+📱 POUR LES FUTURS EMAILS :
+- Ajoutez "Presence CCR-B" à vos contacts
+- Marquez les emails comme "Non spam"
+- Créez une règle pour les recevoir directement
+
+🔄 TEST RAPIDE
+
+Pour vérifier que tout fonctionne :
+1. Faites une inscription test
+2. Vérifiez que vous recevez l'email
+3. Testez la validation du code
+
+📊 STATUT DU SYSTÈME
+
+✅ SYSTÈME OPÉRATIONNEL
+- Envoi d'emails : ✅ Fonctionnel
+- Génération de codes : ✅ Fonctionnel
+- Validation : ✅ Fonctionnelle
+- Renvoi de code : ✅ Fonctionnel
+
+Le problème vient généralement des filtres anti-spam des fournisseurs email.
+
+🎯 RÉSUMÉ RAPIDE
+
+1. Inscrivez-vous → Email envoyé
+2. Cherchez l'email → Boîte réception + Spam
+3. Entrez le code → 6 chiffres, 24h validité
+4. Problème ? → Contactez le support
+
+📞 SUPPORT DISPONIBLE 24/7
+
+Pour toute difficulté, n'hésitez pas à contacter :
+- Super Admin : syebadokpo@gmail.com / +229 01 96 91 13 46
+- Équipe technique : Disponible pour assistance
+
+Guide mis à jour le ${new Date().toLocaleDateString('fr-FR')}
