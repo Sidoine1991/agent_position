@@ -837,6 +837,11 @@
               Rapport Mensuel
             </h3>
             <div id="report-actions" class="d-none">
+              <button type="button" class="btn btn-info btn-sm me-2" onclick="sendReportByEmail()"
+                title="Envoyer le rapport par email">
+                <i class="bi bi-envelope me-1"></i>
+                Envoyer par email
+              </button>
               <button type="button" class="btn btn-success btn-sm me-2" onclick="downloadReportHTML()"
                 title="Télécharger le rapport en HTML">
                 <i class="bi bi-file-earmark-arrow-down me-1"></i>
@@ -7722,6 +7727,189 @@ Commence ton analyse maintenant.`;
       printWindow.onload = function () {
         printWindow.print();
       };
+    };
+
+    // Fonction pour envoyer le rapport par email
+    window.sendReportByEmail = async function () {
+      const reportContainer = document.getElementById('monthly-report-container');
+      if (!reportContainer || !reportContainer.innerHTML.trim()) {
+        alert('Aucun rapport à envoyer. Veuillez d\'abord générer un rapport.');
+        return;
+      }
+
+      // Récupérer l'email de l'agent depuis le profil ou demander
+      let agentEmail = '';
+      try {
+        const userProfile = localStorage.getItem('userProfile');
+        if (userProfile) {
+          const profile = JSON.parse(userProfile);
+          agentEmail = profile.email || profile.user?.email || '';
+        }
+        
+        // Si pas d'email dans le profil, essayer depuis le rapport
+        if (!agentEmail && window.currentReportData) {
+          agentEmail = window.currentReportData.agentEmail || '';
+        }
+      } catch (e) {
+        console.warn('Erreur récupération email:', e);
+      }
+
+      // Si pas d'email, demander à l'utilisateur
+      if (!agentEmail) {
+        agentEmail = prompt('Veuillez entrer votre adresse email pour recevoir le rapport:');
+        if (!agentEmail || !agentEmail.includes('@')) {
+          alert('Adresse email invalide. Envoi annulé.');
+          return;
+        }
+      }
+
+      // Afficher un indicateur de chargement
+      const loadingMsg = document.createElement('div');
+      loadingMsg.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,0.8);color:white;padding:20px;border-radius:8px;z-index:10000;';
+      loadingMsg.innerHTML = 'Préparation et envoi du rapport par email...<br><small>Veuillez patienter...</small>';
+      document.body.appendChild(loadingMsg);
+
+      try {
+        // Attendre un peu pour s'assurer que les graphiques sont rendus
+        await new Promise(resolve => setTimeout(resolve, 500));
+        
+        // Cloner le contenu pour ne pas modifier l'original
+        const clonedContent = reportContainer.cloneNode(true);
+        
+        // Convertir les canvas en images
+        let htmlWithImages = await convertCanvasToImages(clonedContent.innerHTML);
+        
+        // Ajouter la documentation des indicateurs
+        const indicatorsDoc = generateIndicatorsDocumentation();
+        htmlWithImages = htmlWithImages + indicatorsDoc;
+
+        const reportData = window.currentReportData || {};
+        const agentName = (reportData.agentName || 'Agent').replace(/[^a-zA-Z0-9À-ÿ\s]/g, '').replace(/\s+/g, '_');
+        const period = (reportData.period || 'rapport').replace(/[^a-zA-Z0-9À-ÿ\s]/g, '').replace(/\s+/g, '_');
+
+        // Récupérer tous les styles CSS de la page
+        const allStyles = Array.from(document.styleSheets)
+          .map(sheet => {
+            try {
+              return Array.from(sheet.cssRules || [])
+                .map(rule => rule.cssText)
+                .join('\n');
+            } catch (e) {
+              return '';
+            }
+          })
+          .filter(Boolean)
+          .join('\n');
+
+        const htmlContent = `<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rapport Mensuel - ${escapeHtml(reportData.agentName || 'Agent')} - ${escapeHtml(reportData.period || '')}</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+  <style>
+    ${allStyles}
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      padding: 20px;
+      background: #f8f9fa;
+    }
+    .monthly-report { max-width: 95%; margin: 0 auto; padding: 0 30px; width: 100%; }
+    #monthly-report-container { width: 100%; max-width: 100%; }
+    .report-section {
+      background: white;
+      border-radius: 12px;
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+    .report-section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 1rem;
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+    .report-section-header h5 { margin: 0; color: #2c3e50; }
+    .report-chip {
+      display: inline-block;
+      padding: 0.25rem 0.75rem;
+      background: #e9ecef;
+      border-radius: 20px;
+      font-size: 0.85rem;
+      margin-right: 0.5rem;
+    }
+    .report-chip-group { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .report-metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 1rem;
+    }
+    .report-metric-card {
+      text-align: center;
+      padding: 1rem;
+      background: #f8f9fa;
+      border-radius: 8px;
+    }
+    .metric-value { font-size: 1.5rem; font-weight: bold; color: #2c3e50; }
+    .metric-label { font-size: 0.85rem; color: #6c757d; }
+    .report-cover-details {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 1rem;
+      margin-top: 1rem;
+    }
+    .report-cover-details .detail { padding: 0.75rem; background: #f8f9fa; border-radius: 8px; }
+    .report-cover-details .label { font-size: 0.8rem; color: #6c757d; }
+    .report-cover-details .value { font-weight: 600; color: #2c3e50; }
+    .table { font-size: 0.9rem; }
+    img { max-width: 100%; height: auto; }
+  </style>
+</head>
+<body>
+  <div class="monthly-report report-layout">
+    ${htmlWithImages}
+  </div>
+</body>
+</html>`;
+
+        // Envoyer le rapport par email via l'API
+        const token = localStorage.getItem('jwt') || sessionStorage.getItem('jwt') || '';
+        const agentId = lastMonthlyReportParams?.agentId || await getUserId();
+        const monthValue = lastMonthlyReportParams?.monthValue || '';
+
+        const response = await fetch('/api/agents/send-report-email', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            agentId: agentId,
+            email: agentEmail,
+            month: monthValue,
+            reportHtml: htmlContent,
+            agentName: reportData.agentName || 'Agent',
+            period: reportData.period || ''
+          })
+        });
+
+        const result = await response.json();
+
+        if (result.success) {
+          alert(`✅ Rapport envoyé avec succès à ${agentEmail}!\n\nVous devriez recevoir l'email dans quelques instants.`);
+        } else {
+          throw new Error(result.error || 'Erreur lors de l\'envoi de l\'email');
+        }
+      } catch (error) {
+        console.error('Erreur lors de l\'envoi:', error);
+        alert('❌ Erreur lors de l\'envoi du rapport par email: ' + (error.message || 'Erreur inconnue'));
+      } finally {
+        document.body.removeChild(loadingMsg);
+      }
     };
 
     // Démarrer l'application

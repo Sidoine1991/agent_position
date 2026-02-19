@@ -847,6 +847,9 @@ app.use(async (req, res, next) => {
 });
 
 // Tâche planifiée pour marquer les utilisateurs inactifs comme hors ligne
+let lastQuotaErrorLog = 0;
+const QUOTA_ERROR_LOG_INTERVAL = 5 * 60 * 1000; // Log toutes les 5 minutes max
+
 setInterval(async () => {
   try {
     const inactiveTime = new Date(Date.now() - 5 * 60 * 1000).toISOString(); // 5 minutes d'inactivité
@@ -858,7 +861,23 @@ setInterval(async () => {
       .eq('status', 'online');
 
     if (error) {
-      console.error('Erreur lors de la mise à jour des utilisateurs inactifs:', error);
+      // Vérifier si c'est une erreur de quota de stockage
+      const isQuotaError = error.message && error.message.includes('exceed_storage_size_quota');
+      
+      if (isQuotaError) {
+        const now = Date.now();
+        // Ne logger qu'une fois toutes les 5 minutes pour éviter le spam
+        if (now - lastQuotaErrorLog > QUOTA_ERROR_LOG_INTERVAL) {
+          console.warn('⚠️  Quota de stockage Supabase dépassé - La mise à jour des utilisateurs inactifs est suspendue. Contactez le support Supabase: https://supabase.help');
+          lastQuotaErrorLog = now;
+        }
+      } else {
+        // Autres erreurs sont loggées normalement
+        console.error('Erreur lors de la mise à jour des utilisateurs inactifs:', error);
+      }
+    } else {
+      // Réinitialiser le compteur si l'opération réussit
+      lastQuotaErrorLog = 0;
     }
   } catch (e) {
     console.error('Erreur dans la tâche planifiée de présence:', e);
@@ -2602,6 +2621,124 @@ function authenticateSupervisorOrAdmin(req, res, next) {
 // Routes API
 // const apiHandler = require('./api');
 // app.use('/api', apiHandler);
+
+// Endpoint pour l'envoi des rapports par e-mail
+app.post('/api/agents/send-report-email', authenticateToken, async (req, res) => {
+  try {
+    const { month, year, projectName, htmlContent } = req.body;
+    const userId = req.user?.id;
+
+    if (!userId) {
+      return res.status(401).json({ success: false, error: 'Non autorisé' });
+    }
+    
+    if (!htmlContent) {
+      return res.status(400).json({ success: false, error: 'Contenu HTML manquant' });
+    }
+
+    // Vérifier les autorisations (seuls les administrateurs ou superviseurs peuvent envoyer des rapports)
+    const { data: user, error: userError } = await supabaseClient
+      .from('users')
+      .select('role, project_name, departement')
+      .eq('id', userId)
+      .single();
+
+    if (userError || !user) {
+      console.error('Erreur lors de la récupération des informations utilisateur:', userError);
+      return res.status(403).json({ success: false, error: 'Accès refusé' });
+    }
+
+    // Vérifier si l'utilisateur est un administrateur ou un superviseur
+    const isAdmin = user.role === 'admin' || user.role === 'superadmin';
+    const isSupervisor = user.role === 'supervisor';
+
+    if (!isAdmin && !isSupervisor) {
+      return res.status(403).json({ success: false, error: 'Vous n\'avez pas les droits nécessaires pour effectuer cette action' });
+    }
+
+    // Construire la requête pour récupérer les agents
+    let agentsQuery = supabaseClient
+      .from('users')
+      .select('id, email, name, first_name, last_name')
+      .neq('status', 'inactive');
+
+    // Filtrer par projet si spécifié
+    if (projectName && projectName !== 'Tous') {
+      agentsQuery = agentsQuery.eq('project_name', projectName);
+    }
+
+    // Si c'est un superviseur, ne récupérer que les agents de son département
+    if (isSupervisor && !isAdmin) {
+      agentsQuery = agentsQuery.eq('departement', user.departement);
+    }
+
+    const { data: agents, error: agentsError } = await agentsQuery;
+
+    if (agentsError) {
+      console.error('Erreur lors de la récupération des agents:', agentsError);
+      return res.status(500).json({ success: false, error: 'Erreur lors de la récupération des agents' });
+    }
+
+    if (!agents || agents.length === 0) {
+      return res.status(404).json({ success: false, error: 'Aucun agent trouvé avec les critères spécifiés' });
+    }
+
+    // Pour chaque agent, envoyer le rapport HTML
+    const results = [];
+    
+    for (const agent of agents) {
+      try {
+        console.log(`Envoi du rapport à ${agent.email}...`);
+        
+        // Préparer l'email avec le contenu HTML fourni
+        const mailOptions = {
+          from: process.env.EMAIL_USER || 'noreply@ccrb.ci',
+          to: agent.email,
+          subject: `Rapport d'activité - ${month}/${year}`,
+          html: htmlContent,
+          attachments: [{
+            filename: 'logo.png',
+            path: 'Media/Logo_Partenaires/Logo_CNA.png',
+            cid: 'logo'
+          }]
+        };
+        
+        // Envoyer l'email
+        await sendMailRobust(mailOptions);
+        
+        results.push({
+          agentId: agent.id,
+          email: agent.email,
+          success: true,
+          message: 'Rapport envoyé avec succès'
+        });
+      } catch (error) {
+        console.error(`Erreur lors de l'envoi du rapport à ${agent.email}:`, error);
+        results.push({
+          agentId: agent.id,
+          email: agent.email,
+          success: false,
+          error: error.message || 'Erreur inconnue'
+        });
+      }
+    }
+
+    // Retourner les résultats
+    return res.json({
+      success: true,
+      message: `Rapports envoyés avec succès à ${results.filter(r => r.success).length} agents sur ${results.length}`,
+      details: results
+    });
+
+  } catch (error) {
+    console.error('Erreur lors de l\'envoi des rapports:', error);
+    return res.status(500).json({
+      success: false,
+      error: 'Une erreur est survenue lors de l\'envoi des rapports',
+      details: error.message
+    });
+  }
+});
 
 // Health check
 app.get('/api/test-server', (req, res) => {
@@ -9458,52 +9595,157 @@ app.post('/api/missions/:id/complete', authenticateToken, async (req, res) => {
 // ===== FONCTIONS EMAIL =====
 
 // Transport Gmail robuste avec SNI et fallback SSL465 -> STARTTLS587
+/**
+ * Crée un transport SMTP avec gestion de la tolérance aux pannes
+ * @returns {Object} Transport Nodemailer configuré
+ */
 async function createGmailTransport() {
-  const nodemailerBase = {
-    auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
-    connectionTimeout: 15000,
-    socketTimeout: 20000,
-    tls: { servername: (process.env.SMTP_HOST || 'smtp.gmail.com') }
-  };
+  if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+    throw new Error('Configuration SMTP incomplète: EMAIL_USER et EMAIL_PASS sont requis');
+  }
 
   const host = process.env.SMTP_HOST || 'smtp.gmail.com';
+  const port = Number(process.env.SMTP_PORT) || 465;
+  const isSecure = String(process.env.SMTP_SECURE ?? 'true').toLowerCase() === 'true';
+  
+  const baseOptions = {
+    auth: { 
+      user: process.env.EMAIL_USER, 
+      pass: process.env.EMAIL_PASS 
+    },
+    connectionTimeout: 30000, // Augmenté à 30 secondes
+    greetingTimeout: 30000,   // Délai d'attente de la réponse du serveur
+    socketTimeout: 60000,     // Délai d'inactivité avant déconnexion
+    debug: process.env.NODE_ENV === 'development', // Activer le mode debug en développement
+    logger: process.env.NODE_ENV === 'development', // Activer les logs en développement
+    tls: { 
+      rejectUnauthorized: process.env.NODE_ENV !== 'development', // Désactiver en développement avec un certificat auto-signé
+      servername: host
+    }
+  };
 
-  // 1) SSL implicite 465
-  try {
-    const t465 = nodemailer.createTransport({
+  const transports = [
+    // Essayer d'abord avec SSL/TLS sur le port 465
+    {
       host,
-      port: Number(process.env.SMTP_PORT || 465),
-      secure: String(process.env.SMTP_SECURE ?? 'true').toLowerCase() === 'true',
-      ...nodemailerBase
-    });
-    await t465.verify();
-    return t465;
-  } catch (_) {
-    // 2) Fallback STARTTLS 587 + requireTLS
-    const t587 = nodemailer.createTransport({
+      port: 465,
+      secure: true, // true pour le port 465
+      ...baseOptions
+    },
+    // Fallback sur STARTTLS sur le port 587
+    {
       host,
       port: 587,
-      secure: false,
+      secure: false, // false pour le port 587 avec STARTTLS
       requireTLS: true,
-      ...nodemailerBase
-    });
-    await t587.verify();
-    return t587;
+      ...baseOptions
+    },
+    // Dernier recours: configuration personnalisée depuis les variables d'environnement
+    {
+      host,
+      port,
+      secure: isSecure,
+      requireTLS: !isSecure,
+      ...baseOptions
+    }
+  ];
+
+  let lastError;
+  
+  // Essayer chaque configuration jusqu'à ce qu'une fonctionne
+  for (const config of transports) {
+    try {
+      const transporter = nodemailer.createTransport(config);
+      await transporter.verify();
+      console.log(`✅ Connexion SMTP établie avec succès (${config.host}:${config.port}, secure: ${config.secure})`);
+      return transporter;
+    } catch (error) {
+      lastError = error;
+      console.warn(`⚠️ Échec de la connexion SMTP (${config.host}:${config.port}, secure: ${config.secure}):`, error.message);
+      // Continuer avec la configuration suivante
+    }
   }
+  
+  // Si on arrive ici, toutes les configurations ont échoué
+  throw new Error(`Échec de la configuration SMTP: ${lastError?.message || 'Aucune configuration valide trouvée'}`);
 }
 
+/**
+ * Envoie un email avec gestion des tentatives et des erreurs transitoires
+ * @param {Object} mailOptions - Options de l'email (to, subject, html, etc.)
+ * @returns {Promise} Résultat de l'envoi de l'email
+ */
 async function sendMailRobust(mailOptions) {
-  const transient = new Set(['ETIMEDOUT', 'ESOCKET', 'ECONNECTION']);
-  let transporter = await createGmailTransport();
-  try {
-    return await transporter.sendMail(mailOptions);
-  } catch (e) {
-    if (transient.has(e?.code)) {
-      transporter = await createGmailTransport();
-      return await transporter.sendMail(mailOptions);
-    }
-    throw e;
+  if (!mailOptions || !mailOptions.to) {
+    throw new Error('Options d\'email invalides: destinataire manquant');
   }
+
+  const maxRetries = 3;
+  const baseDelay = 2000; // Délai de base de 2 secondes
+  const transientErrors = ['ETIMEDOUT', 'ESOCKET', 'ECONNECTION', 'EAUTH', 'EENVELOPE'];
+  
+  let lastError;
+  
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    let transporter;
+    try {
+      // Créer un nouveau transport à chaque tentative pour éviter les problèmes de connexion
+      transporter = await createGmailTransport();
+      
+      const info = await transporter.sendMail({
+        ...mailOptions,
+        from: mailOptions.from || process.env.EMAIL_USER || 'noreply@ccrb.ci',
+        headers: {
+          ...(mailOptions.headers || {}),
+          'X-Mailer': 'CCRB-Mailer',
+          'Message-ID': `<${Date.now()}.${Math.random().toString(36).substr(2, 9)}@ccrb.ci>`,
+          'X-Attempt': `${attempt}/${maxRetries}`,
+          'Date': new Date().toUTCString()
+        }
+      });
+      
+      console.log(`✅ Email envoyé à ${mailOptions.to} (tentative ${attempt}/${maxRetries})`);
+      return info;
+      
+    } catch (error) {
+      lastError = error;
+      const errorMessage = error.message || 'Erreur inconnue';
+      const errorCode = error.code || '';
+      const isTransientError = transientErrors.some(code => 
+        errorCode.includes(code) || errorMessage.includes(code)
+      );
+      
+      // Ne pas réessayer si l'erreur n'est pas transitoire ou si c'est la dernière tentative
+      if (!isTransientError || attempt === maxRetries) {
+        const errorDetails = {
+          attempt: `${attempt}/${maxRetries}`,
+          to: mailOptions.to,
+          error: errorMessage,
+          code: errorCode
+        };
+        console.error('❌ Échec d\'envoi d\'email:', errorDetails);
+        throw new Error(`Échec d'envoi à ${mailOptions.to} après ${attempt} tentative(s): ${errorMessage}`);
+      }
+      
+      // Calculer le délai exponentiel avec un peu d'aléatoire (backoff exponentiel)
+      const delay = Math.min(baseDelay * Math.pow(2, attempt - 1) + Math.random() * 1000, 30000);
+      console.warn(`⚠️ Tentative ${attempt}/${maxRetries} échouée, nouvelle tentative dans ${Math.round(delay/1000)}s...`, errorMessage);
+      
+      // Attendre avant la prochaine tentative
+      await new Promise(resolve => setTimeout(resolve, delay));
+    } finally {
+      // Fermer la connexion du transport si elle existe
+      if (transporter && typeof transporter.close === 'function') {
+        try {
+          await transporter.close();
+        } catch (e) {
+          console.warn('Erreur lors de la fermeture du transport SMTP:', e.message);
+        }
+      }
+    }
+  }
+  
+  throw lastError || new Error('Échec d\'envoi d\'email après plusieurs tentatives');
 }
 
 // Fonction pour envoyer un email de récupération de mot de passe
@@ -11233,21 +11475,66 @@ async function sendVerificationEmail(email, code, newAccountEmail) {
     throw new Error('Configuration email manquante');
   }
 
-  const transporter = await createGmailTransport();
+  if (!email || !code) {
+    throw new Error('Email et code de vérification requis');
+  }
 
-  const mailOptions = {
-    from: process.env.EMAIL_USER,
-    to: email,
-    subject: 'Vérification de compte Presence CCR-B',
-    html: `
-      <h2>Vérification de compte</h2>
-      ${newAccountEmail ? `<p><strong>Nouveau compte:</strong> ${newAccountEmail}</p>` : ''}
-      <p>Code de vérification : <strong style="font-size: 24px; color: #007bff;">${code}</strong></p>
-      <p>Entrez ce code dans l'application pour activer le compte.</p>
-    `
-  };
+  try {
+    const mailOptions = {
+      from: `"CCRB" <${process.env.EMAIL_USER}>`,
+      to: email,
+      subject: 'Vérification de compte Presence CCR-B',
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+          <div style="background: #f4f4f4; padding: 20px; text-align: center;">
+            <h2 style="color: #333;">Vérification de compte</h2>
+          </div>
+          <div style="padding: 20px;">
+            ${newAccountEmail ? `<p><strong>Nouveau compte:</strong> ${escapeHtml(newAccountEmail)}</p>` : ''}
+            <p>Veuillez utiliser le code suivant pour vérifier votre compte :</p>
+            <div style="background: #f8f9fa; border: 1px solid #ddd; padding: 15px; margin: 20px 0; text-align: center; font-size: 24px; letter-spacing: 5px; font-weight: bold; color: #007bff;">
+              ${escapeHtml(code)}
+            </div>
+            <p>Ce code est valable pendant 15 minutes.</p>
+            <p>Si vous n'avez pas demandé cette vérification, veuillez ignorer cet email.</p>
+          </div>
+          <div style="background: #f4f4f4; padding: 10px; text-align: center; font-size: 12px; color: #666;">
+            <p>Cet email a été envoyé automatiquement, merci de ne pas y répondre.</p>
+          </div>
+        </div>
+      `
+    };
 
-  await sendMailRobust(mailOptions);
+    await sendMailRobust(mailOptions);
+    console.log(`✅ Email de vérification envoyé à ${email}`);
+  } catch (error) {
+    console.error(`❌ Erreur lors de l'envoi de l'email de vérification à ${email}:`, error);
+    throw error;
+  }
+}
+
+/**
+ * Échappe les caractères spéciaux HTML pour prévenir les attaques XSS
+ * @param {string} unsafe - Chaîne à échapper
+ * @returns {string} Chaîne échappée sécurisée pour le HTML
+ */
+function escapeHtml(unsafe) {
+  if (unsafe === null || unsafe === undefined) return '';
+  
+  // Convertir en chaîne si ce n'en est pas une
+  const str = String(unsafe);
+  
+  // Si la chaîne est vide, retourner une chaîne vide
+  if (str.length === 0) return '';
+  
+  // Échapper les caractères spéciaux HTML
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#x27;')
+    .replace(/\//g, '&#x2F;');
 }
 
 // Endpoint pour récupérer les presences (admin/superviseur)
@@ -11372,12 +11659,12 @@ app.get('/api/presence-validations', authenticateToken, async (req, res) => {
     // Ordonner par timestamp décroissant
     query = query.order('checkin_timestamp', { ascending: false });
 
-    console.log('Exécution de la requête avec les paramètres:', {
+    console.log('Exécution de la requête avec les paramètres:', {     
       from,
       to,
-      agent_id,
-      supervisor_id,
-      query: query
+      user_id,
+      status,
+      checkin_type
     });
 
     const { data: validations, error } = await query;

@@ -28,6 +28,7 @@ const PAGE_ACCESS = {
 
   // Page Admin (Admin et Superadmin)
   '/admin.html': [ROLES.ADMIN, ROLES.SUPERADMIN],
+  '/archive-manager.html': [ROLES.ADMIN, ROLES.SUPERADMIN],
 
   // Pages publiques
   '/index.html': 'public',
@@ -517,7 +518,8 @@ async function renderNavbar() {
     { name: 'Objectifs', href: '/agent-dashboard.html', icon: '🎯', roles: [ROLES.AGENT, ROLES.SUPERVISEUR, ROLES.ADMIN, ROLES.SUPERADMIN] },
     { name: 'Permissions', href: '/permissions.html', icon: '📋', roles: [ROLES.AGENT, ROLES.SUPERVISEUR, ROLES.ADMIN, ROLES.SUPERADMIN] },
     { name: 'Aide', href: '/help.html', icon: '❓', roles: 'public' },
-    { name: 'Administration', href: '/admin.html', icon: '⚙️', roles: [ROLES.ADMIN, ROLES.SUPERADMIN] }
+    { name: 'Administration', href: '/admin.html', icon: '⚙️', roles: [ROLES.ADMIN, ROLES.SUPERADMIN] },
+    { name: 'Archives', href: '/archive-manager.html', icon: '📦', roles: [ROLES.ADMIN, ROLES.SUPERADMIN] }
   ];
 
   // Filtrer les liens en fonction du rôle de l'utilisateur

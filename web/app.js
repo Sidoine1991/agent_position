@@ -705,10 +705,66 @@ function updateCircleActionsVisibility() {
 // Mettre à jour les actions selon le rôle de l'utilisateur
 async function updateActionsBasedOnRole() {
   try {
-    const user = await getCurrentUser();
-    if (!user) return;
+    // Essayer plusieurs méthodes pour obtenir l'utilisateur
+    let user = null;
+    let role = null;
+    
+    // Méthode 1: getCurrentUser si disponible
+    if (typeof getCurrentUser === 'function') {
+      user = await getCurrentUser();
+      if (user) role = user.role;
+    }
+    
+    // Méthode 2: Depuis localStorage
+    if (!role) {
+      const loginData = localStorage.getItem('loginData');
+      if (loginData) {
+        try {
+          const data = JSON.parse(loginData);
+          role = data.role;
+        } catch (e) {
+          console.warn('Erreur parsing loginData:', e);
+        }
+      }
+    }
+    
+    // Méthode 3: Depuis userProfile
+    if (!role) {
+      const userProfile = localStorage.getItem('userProfile');
+      if (userProfile) {
+        try {
+          const profile = JSON.parse(userProfile);
+          role = profile.role;
+        } catch (e) {
+          console.warn('Erreur parsing userProfile:', e);
+        }
+      }
+    }
+    
+    // Méthode 4: Depuis le token JWT
+    if (!role) {
+      const token = localStorage.getItem('jwt');
+      if (token) {
+        try {
+          const payload = JSON.parse(atob(token.split('.')[1]));
+          role = payload.role;
+        } catch (e) {
+          console.warn('Erreur parsing JWT:', e);
+        }
+      }
+    }
+    
+    if (!role) {
+      console.log('⚠️ Aucun rôle trouvé, masquage des boutons admin');
+      // Masquer tous les boutons admin si pas de rôle
+      document.querySelectorAll('.admin-only').forEach(btn => {
+        btn.style.display = 'none';
+      });
+      return;
+    }
 
-    const role = user.role || 'agent';
+    role = role.toLowerCase();
+    console.log(`🔐 Rôle détecté: ${role}`);
 
     // Masquer tous les boutons spécifiques aux rôles
     document.querySelectorAll('.agent-only, .supervisor-only, .admin-only').forEach(btn => {
@@ -716,14 +772,26 @@ async function updateActionsBasedOnRole() {
     });
 
     // Afficher les boutons selon le rôle
-    switch (role.toLowerCase()) {
+    switch (role) {
       case 'admin':
-        document.querySelectorAll('.admin-only').forEach(btn => {
-          btn.style.display = 'flex';
+      case 'superadmin':
+        const adminButtons = document.querySelectorAll('.admin-only');
+        console.log(`✅ Affichage de ${adminButtons.length} bouton(s) admin`);
+        adminButtons.forEach(btn => {
+          // Déterminer le type d'affichage selon le contexte
+          // Si c'est un lien dans un conteneur flex (comme .d-flex gap-2), utiliser inline-block
+          // Si c'est dans la navbar, utiliser flex
+          const isNavbarLink = btn.classList.contains('navbar-link');
+          const isInFlexGap = btn.closest('.d-flex.gap-2') || btn.closest('.flex.gap-2');
+          const displayType = isNavbarLink ? 'flex' : (isInFlexGap ? 'inline-block' : 'flex');
+          btn.style.display = displayType;
+          btn.style.setProperty('display', displayType, 'important'); // Forcer l'affichage
+          console.log(`  - Bouton affiché (${displayType}):`, btn.id || btn.className, btn);
         });
         // Les admins voient aussi les actions superviseur
         document.querySelectorAll('.supervisor-only').forEach(btn => {
           btn.style.display = 'flex';
+          btn.style.setProperty('display', 'flex', 'important');
         });
         break;
 
@@ -743,13 +811,24 @@ async function updateActionsBasedOnRole() {
 
     console.log(`🔐 Actions mises à jour pour le rôle: ${role}`);
   } catch (error) {
-    console.error('Erreur mise à jour rôles:', error);
+    console.error('❌ Erreur mise à jour rôles:', error);
   }
 }
 
-document.addEventListener('DOMContentLoaded', updateCircleActionsVisibility);
-window.addEventListener('storage', (e) => {
-  if (e && e.key === 'jwt') updateCircleActionsVisibility();
+document.addEventListener('DOMContentLoaded', async () => {
+  updateCircleActionsVisibility();
+  // Mettre à jour les boutons selon le rôle au chargement
+  await updateActionsBasedOnRole();
+});
+window.addEventListener('storage', async (e) => {
+  if (e && e.key === 'jwt') {
+    updateCircleActionsVisibility();
+    await updateActionsBasedOnRole();
+  }
+});
+// Écouter les événements de connexion pour mettre à jour les boutons
+window.addEventListener('sessionRestored', async () => {
+  await updateActionsBasedOnRole();
 });
 
 // Bouton retour générique
@@ -939,6 +1018,7 @@ async function autoLogin(email, password) {
       // Mettre à jour l'interface sans recharger la page
       await loadAgentProfile();
       await updateNavbar();
+      await updateActionsBasedOnRole(); // Mettre à jour les boutons selon le rôle
 
       // Afficher la section principale
       const authSection = $('auth-section');
@@ -1069,6 +1149,9 @@ async function init() {
 
   // Gérer la navbar selon l'état de connexion (non bloquant)
   updateNavbar().catch(() => { });
+  
+  // Mettre à jour les boutons selon le rôle (non bloquant)
+  updateActionsBasedOnRole().catch(() => { });
 
   const authSection = $('auth-section');
   const appSection = $('app-section');
@@ -4392,6 +4475,9 @@ async function updateNavbar() {
     if (window.navigation && typeof window.navigation.updateForUser === 'function') {
       await window.navigation.updateForUser(profile);
     }
+    
+    // Mettre à jour les boutons selon le rôle
+    await updateActionsBasedOnRole();
 
     // Ajouter un bouton Paramètres Admin si absent (pour les admins)
     if (profile && profile.role === 'admin') {

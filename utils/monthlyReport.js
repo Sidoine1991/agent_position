@@ -1736,6 +1736,7 @@ async function buildAgentMonthlyReport({
   geminiModel,
   requester
 }) {
+  console.log(`🚀 DEBUG: buildAgentMonthlyReport started for Agent ${agentId} (Month: ${monthValue})`);
   try {
     if (!supabaseClient) {
       throw createHttpError(500, 'Supabase non configuré');
@@ -1829,15 +1830,29 @@ async function buildAgentMonthlyReport({
       // Utiliser checkins comme source de vérité pour la présence (comme dans buildProjectRanking)
       const { data: checkinsRaw, error: errorCheckins } = await supabaseClient
         .from('checkins')
-        .select('id, user_id, start_time, end_time, created_at')
+        .select('id, user_id, start_time, end_time, created_at, photo_url, lat, lon, address, notes')
         .eq('user_id', targetAgentId)
         .gte('created_at', monthContext.startIso)
         .lte('created_at', monthContext.endIso)
         .order('created_at', { ascending: true })
         .limit(500);
 
+      // FORCE LOGGING
+      console.log(`🔍 DEBUG: Checkins query result:`, {
+        count: checkinsRaw ? checkinsRaw.length : 'null',
+        error: errorCheckins ? errorCheckins.message : 'none',
+        targetAgentId,
+        start: monthContext.startIso,
+        end: monthContext.endIso
+      });
+
       if (!errorCheckins && checkinsRaw) {
         checkinsData = checkinsRaw;
+        console.log(`🔍 DEBUG: checkins fetched for agent ${targetAgentId}: ${checkinsData.length} items.`);
+        if (checkinsData.length > 0) {
+          console.log(`🔍 DEBUG: First checkin: ${JSON.stringify(checkinsData[0])}`);
+          console.log(`🔍 DEBUG: Last checkin: ${JSON.stringify(checkinsData[checkinsData.length - 1])}`);
+        }
       } else {
         checkinsError = errorCheckins;
         console.warn('Erreur récupération checkins:', {
@@ -2126,12 +2141,13 @@ async function buildAgentMonthlyReport({
           }
         }
 
+        // Calculer les totaux
         let expectedDays = 0;
         let plannedDays = 0;
         let presentDays = 0;
         let permissionDays = 0;
 
-        for (const day of daysMap.values()) {
+        for (const [_, day] of daysMap) {
           if (day.isWorkingDay) {
             expectedDays += 1;
           }
@@ -2254,152 +2270,71 @@ async function buildAgentMonthlyReport({
 
     // Récupérer une photo de terrain depuis presence_validations pour enrichir le rapport
     // IMPORTANT: Toujours filtrer par user_id pour s'assurer que la photo appartient à l'agent concerné
+    // Récupérer une photo de terrain pour enrichir le rapport
+    // PRIORITÉ: Checkins du mois courant -> Checkins mois précédent
+    // Source: table 'checkins' (comme indiqué dans la demande)
     let fieldPhoto = null;
+    let fieldPhotos = [];
     try {
       console.log('📸 Recherche photo de terrain pour agent:', {
         agentId: targetAgentId,
-        month: monthContext.value,
-        startDate: monthContext.startIso,
-        endDate: monthContext.endIso
+        month: monthContext.value
       });
 
-      // D'abord essayer pour le mois donné - TOUJOURS filtrer par user_id
-      let validationPhotos = null;
+      // 1. Chercher dans les checkins du MOIS COURANT (déjà récupérés dans checkinsData)
+      const currentMonthPhotos = checkinsData
+        .filter(c => c.photo_url)
+        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 
-      const { data: photosCurrentMonth, error: errorCurrentMonth } = await supabaseClient
-        .from('presence_validations')
-        .select('photo_url, checkin_timestamp, checkin_location_name, user_id')
-        .eq('user_id', targetAgentId) // FILTRE CRITIQUE: s'assurer que c'est bien l'agent concerné
-        .gte('checkin_timestamp', monthContext.startIso)
-        .lte('checkin_timestamp', monthContext.endIso)
-        .not('photo_url', 'is', null)
-        .order('checkin_timestamp', { ascending: false })
-        .limit(1);
-
-      console.log('📸 Résultat recherche photo mois courant:', {
-        count: photosCurrentMonth?.length || 0,
-        error: errorCurrentMonth?.message || null,
-        agentId: targetAgentId,
-        photos: photosCurrentMonth?.map(p => ({
-          user_id: p.user_id,
-          date: p.checkin_timestamp,
-          hasPhoto: !!p.photo_url
-        })) || []
-      });
-
-      if (!errorCurrentMonth && Array.isArray(photosCurrentMonth) && photosCurrentMonth.length > 0) {
-        // Vérifier que la photo appartient bien à l'agent concerné
-        const photo = photosCurrentMonth[0];
-        if (photo.user_id && String(photo.user_id) !== String(targetAgentId)) {
-          console.warn('⚠️ ATTENTION: Photo trouvée mais user_id ne correspond pas!', {
-            photoUserId: photo.user_id,
-            targetAgentId: targetAgentId,
-            photoDate: photo.checkin_timestamp
-          });
-          validationPhotos = null; // Ne pas utiliser cette photo
-        } else {
-          validationPhotos = photosCurrentMonth;
-          console.log('✅ Photo trouvée pour le mois courant (agent vérifié)');
-        }
+      if (currentMonthPhotos.length > 0) {
+        fieldPhotos = currentMonthPhotos.map(p => ({
+          url: p.photo_url,
+          date: p.created_at,
+          location: p.location_name || p.address || p.commune || p.village || null
+        }));
+        console.log(`✅ ${currentMonthPhotos.length} photos trouvées dans les checkins du mois courant`);
       } else {
-        // Fallback: chercher dans les 6 derniers mois - TOUJOURS filtrer par user_id
-        console.log('⚠️ Aucune photo pour le mois courant, recherche dans les mois précédents...');
+        // 2. Fallback: Chercher dans les checkins du MOIS ANTÉRIEUR
+        // "c'est lorsque l'agent n'a pas de photo pour le mois en cours que tu chois une photo du mois antérieur"
+        console.log('⚠️ Aucune photo mois courant, recherche mois antérieur dans checkins...');
+
+        // On regarde jusqu'à 2 mois en arrière pour être sûr de trouver quelque chose si le mois précédent est vide aussi
+        // mais le tri par date nous donnera la plus récente (donc mois antérieur)
         const fallbackStartDate = new Date(monthContext.start);
-        fallbackStartDate.setMonth(fallbackStartDate.getMonth() - 6); // 6 mois en arrière
+        fallbackStartDate.setMonth(fallbackStartDate.getMonth() - 2);
 
-        const { data: photosOtherMonths, error: errorOtherMonths } = await supabaseClient
-          .from('presence_validations')
-          .select('photo_url, checkin_timestamp, checkin_location_name, user_id')
-          .eq('user_id', targetAgentId) // FILTRE CRITIQUE: s'assurer que c'est bien l'agent concerné
-          .gte('checkin_timestamp', fallbackStartDate.toISOString())
-          .lt('checkin_timestamp', monthContext.startIso) // Avant le mois courant
+        const { data: previousPhotos, error: prevError } = await supabaseClient
+          .from('checkins')
+          .select('photo_url, created_at, departement, commune, village, address, note')
+          .eq('user_id', targetAgentId)
+          .lt('created_at', monthContext.startIso)
+          .gte('created_at', fallbackStartDate.toISOString())
           .not('photo_url', 'is', null)
-          .order('checkin_timestamp', { ascending: false })
-          .limit(1);
+          .order('created_at', { ascending: false })
+          .limit(5);
 
-        console.log('📸 Résultat recherche photo autres mois:', {
-          count: photosOtherMonths?.length || 0,
-          error: errorOtherMonths?.message || null,
-          agentId: targetAgentId
-        });
-
-        if (!errorOtherMonths && Array.isArray(photosOtherMonths) && photosOtherMonths.length > 0) {
-          // Vérifier que la photo appartient bien à l'agent concerné
-          const photo = photosOtherMonths[0];
-          if (photo.user_id && String(photo.user_id) !== String(targetAgentId)) {
-            console.warn('⚠️ ATTENTION: Photo trouvée mais user_id ne correspond pas!', {
-              photoUserId: photo.user_id,
-              targetAgentId: targetAgentId,
-              photoDate: photo.checkin_timestamp
-            });
-            validationPhotos = null; // Ne pas utiliser cette photo
-          } else {
-            validationPhotos = photosOtherMonths;
-            console.log(`✅ Photo trouvée dans un mois précédent (${photosOtherMonths[0].checkin_timestamp}) - agent vérifié`);
-          }
-        } else {
-          // Dernier fallback: chercher n'importe quelle photo de l'agent - TOUJOURS filtrer par user_id
-          console.log('⚠️ Aucune photo dans les 6 derniers mois, recherche de toute photo disponible pour cet agent...');
-          const { data: photosAny, error: errorAny } = await supabaseClient
-            .from('presence_validations')
-            .select('photo_url, checkin_timestamp, checkin_location_name, user_id')
-            .eq('user_id', targetAgentId) // FILTRE CRITIQUE: s'assurer que c'est bien l'agent concerné
-            .not('photo_url', 'is', null)
-            .order('checkin_timestamp', { ascending: false })
-            .limit(1);
-
-          console.log('📸 Résultat recherche photo toute période:', {
-            count: photosAny?.length || 0,
-            error: errorAny?.message || null,
-            agentId: targetAgentId
-          });
-
-          if (!errorAny && Array.isArray(photosAny) && photosAny.length > 0) {
-            // Vérifier que la photo appartient bien à l'agent concerné
-            const photo = photosAny[0];
-            if (photo.user_id && String(photo.user_id) !== String(targetAgentId)) {
-              console.warn('⚠️ ATTENTION: Photo trouvée mais user_id ne correspond pas!', {
-                photoUserId: photo.user_id,
-                targetAgentId: targetAgentId,
-                photoDate: photo.checkin_timestamp
-              });
-              validationPhotos = null; // Ne pas utiliser cette photo
-            } else {
-              validationPhotos = photosAny;
-              console.log(`✅ Photo trouvée (toute période): ${photosAny[0].checkin_timestamp} - agent vérifié`);
-            }
-          }
-        }
-      }
-
-      if (validationPhotos && validationPhotos.length > 0) {
-        const p = validationPhotos[0];
-        // Double vérification avant d'assigner la photo
-        if (p.user_id && String(p.user_id) === String(targetAgentId)) {
-          fieldPhoto = {
+        if (!prevError && previousPhotos && previousPhotos.length > 0) {
+          fieldPhotos = previousPhotos.map(p => ({
             url: p.photo_url,
-            date: p.checkin_timestamp,
-            location: p.checkin_location_name || null
-          };
-          console.log('✅ Photo de terrain assignée:', {
-            agentId: targetAgentId,
-            photoUserId: p.user_id,
-            date: p.checkin_timestamp,
-            url: p.photo_url ? 'présente' : 'absente'
-          });
+            date: p.created_at,
+            location: p.address || p.commune || p.village || null,
+            isFallback: true
+          }));
+          console.log(`✅ ${previousPhotos.length} photos trouvées dans les mois antérieurs (fallback)`);
         } else {
-          console.warn('⚠️ Photo ignorée car user_id ne correspond pas:', {
-            photoUserId: p.user_id,
-            targetAgentId: targetAgentId
-          });
-          fieldPhoto = null;
+          console.log('ℹ️ Aucune photo trouvée dans les mois antérieurs');
+
+          // 3. Dernier recours: presence_validations (si existant)
+          // ... (On pourrait ajouter ça si besoin, mais la consigne insiste sur checkins)
         }
-      } else {
-        console.log('ℹ️ Aucune photo trouvée pour cet agent');
       }
+
+      fieldPhoto = fieldPhotos[0] || null;
+
     } catch (photoError) {
-      console.warn('Erreur lors de la récupération des photos terrain (presence_validations):', photoError.message || photoError);
+      console.warn('Erreur lors de la récupération des photos terrain:', photoError.message || photoError);
       fieldPhoto = null;
+      fieldPhotos = [];
     }
 
     // Récupérer le classement du projet
@@ -2431,11 +2366,15 @@ async function buildAgentMonthlyReport({
     try {
       if (presenceSummary) {
         // Utiliser les mêmes agrégats que /reports.html pour les jours attendus/planifiés/préences
+        // presence = summarizePresence(checkinsData || [], monthContext, missionsData || []);
+        // OVERRIDE DISABLED: We want to use the calculated presence from checkins, not the view which might be incorrect
+        // presence.workingDays = presenceSummary.expectedDays ?? presence.workingDays;
+        // presence.workedDays = presenceSummary.presentDays ?? presence.workedDays;
+        // presence.presenceRate = presenceSummary.presenceRate ?? presence.presenceRate;
+        // presence.plannedDays = presenceSummary.plannedDays ?? presence.plannedDays;
+
+        // We still calculate local presence as primary source
         presence = summarizePresence(checkinsData || [], monthContext, missionsData || []);
-        presence.workingDays = presenceSummary.expectedDays ?? presence.workingDays;
-        presence.workedDays = presenceSummary.presentDays ?? presence.workedDays;
-        presence.presenceRate = presenceSummary.presenceRate ?? presence.presenceRate;
-        presence.plannedDays = presenceSummary.plannedDays ?? presence.plannedDays;
       } else {
         console.log('ℹ️ Aucune présence agrégée (report_presence_view), utilisation du calcul local summarizePresence');
         presence = summarizePresence(checkinsData || [], monthContext, missionsData || []);
@@ -2444,12 +2383,14 @@ async function buildAgentMonthlyReport({
       presence.permissionDays = permissionDays || 0;
       // Ajouter aussi les détails des permissions pour l'affichage dans le rapport
       presence.permissionDetails = permissionsData.details || [];
-      console.log('📊 Résumé de présence calculé:', {
+      console.log('📊 Résumé de présence calculé (DEBUG):', {
+        source: 'summarizePresence',
+        checkinsDataCount: checkinsData.length,
         totalCheckins: presence.totalCheckins,
         workedDays: presence.workedDays,
+        presenceRate: presence.presenceRate,
+        days: Array.from(presence.workedDaysSet || []).join(', '), // Needs debug in summarizePresence to expose set
         permissionDays: presence.permissionDays,
-        permissionDetails: presence.permissionDetails,
-        permissionDetailsCount: presence.permissionDetails.length,
         fieldTimeHours: presence.fieldTimeHours,
         avgFieldTimePerDay: presence.avgFieldTimePerDay,
         missionsCount: presence.missionsCount
@@ -2537,110 +2478,28 @@ async function buildAgentMonthlyReport({
 
       // Si aucune photo trouvée pour le mois donné, chercher dans d'autres mois (fallback)
       if (photos.length === 0) {
-        console.log('⚠️ Aucune photo trouvée pour le mois courant, recherche dans les mois précédents...');
+        console.log('⚠️ Aucune photo trouvée pour le mois courant (dans checkinsData), recherche fallback dans checkins...');
 
         try {
-          // Chercher des photos dans les 6 derniers mois
+          // Chercher dans les mois précédents (checkins)
           const fallbackStartDate = new Date(monthContext.start);
-          fallbackStartDate.setMonth(fallbackStartDate.getMonth() - 6);
+          fallbackStartDate.setMonth(fallbackStartDate.getMonth() - 2); // 2 mois pour sécurité
 
-          // Récupérer des checkins avec photos des mois précédents
           const { data: fallbackCheckins, error: fallbackError } = await supabaseClient
-            .from('presence_validations')
-            .select('id, user_id, checkin_timestamp, checkin_lat, checkin_lng, checkin_location_name, photo_url, notes')
+            .from('checkins')
+            .select('photo_url, created_at, lat, lon, address, departement, commune, village, note')
             .eq('user_id', targetAgentId)
-            .gte('checkin_timestamp', fallbackStartDate.toISOString())
-            .lt('checkin_timestamp', monthContext.startIso)
+            .lt('created_at', monthContext.startIso)
+            .gte('created_at', fallbackStartDate.toISOString())
             .not('photo_url', 'is', null)
-            .order('checkin_timestamp', { ascending: false })
-            .limit(20); // Limiter à 20 photos pour ne pas surcharger
+            .order('created_at', { ascending: false })
+            .limit(20);
 
           if (!fallbackError && Array.isArray(fallbackCheckins) && fallbackCheckins.length > 0) {
-            // Vérifier que toutes les photos appartiennent bien à l'agent concerné
-            const validCheckins = fallbackCheckins.filter(c => {
-              const isValid = c.user_id && String(c.user_id) === String(targetAgentId);
-              if (!isValid) {
-                console.warn('⚠️ Photo de fallback ignorée (user_id ne correspond pas):', {
-                  photoUserId: c.user_id,
-                  targetAgentId: targetAgentId,
-                  date: c.checkin_timestamp
-                });
-              }
-              return isValid;
-            });
-
-            if (validCheckins.length > 0) {
-              // Formater les checkins pour summarizePhotos
-              const formattedFallbackCheckins = validCheckins.map(c => ({
-                photo_url: c.photo_url,
-                checkin_timestamp: c.checkin_timestamp,
-                checkin_location_name: c.checkin_location_name,
-                checkin_lat: c.checkin_lat,
-                checkin_lng: c.checkin_lng,
-                created_at: c.checkin_timestamp,
-                notes: c.notes,
-                note: c.notes
-              }));
-
-              photos = summarizePhotos(formattedFallbackCheckins);
-              console.log(`✅ ${photos.length} photos trouvées dans les mois précédents (agent vérifié)`);
-            } else {
-              console.warn('⚠️ Aucune photo valide trouvée dans les mois précédents après vérification');
-            }
+            console.log(`✅ ${fallbackCheckins.length} photos trouvées dans les checkins antérieurs (fallback)`);
+            photos = summarizePhotos(fallbackCheckins);
           } else {
-            // Dernier fallback: chercher n'importe quelle photo de l'agent - TOUJOURS filtrer par user_id
-            console.log('⚠️ Aucune photo dans les 6 derniers mois, recherche de toute photo disponible pour cet agent...');
-            const { data: anyCheckins, error: anyError } = await supabaseClient
-              .from('presence_validations')
-              .select('id, user_id, checkin_timestamp, checkin_lat, checkin_lng, checkin_location_name, photo_url, notes')
-              .eq('user_id', targetAgentId) // FILTRE CRITIQUE: s'assurer que c'est bien l'agent concerné
-              .not('photo_url', 'is', null)
-              .order('checkin_timestamp', { ascending: false })
-              .limit(20);
-
-            console.log('📸 Résultat recherche photos toute période:', {
-              count: anyCheckins?.length || 0,
-              error: anyError?.message || null,
-              agentId: targetAgentId,
-              photos: anyCheckins?.map(c => ({
-                user_id: c.user_id,
-                date: c.checkin_timestamp,
-                hasPhoto: !!c.photo_url
-              })) || []
-            });
-
-            if (!anyError && Array.isArray(anyCheckins) && anyCheckins.length > 0) {
-              // Vérifier que toutes les photos appartiennent bien à l'agent concerné
-              const validCheckins = anyCheckins.filter(c => {
-                const isValid = c.user_id && String(c.user_id) === String(targetAgentId);
-                if (!isValid) {
-                  console.warn('⚠️ Photo ignorée (user_id ne correspond pas):', {
-                    photoUserId: c.user_id,
-                    targetAgentId: targetAgentId,
-                    date: c.checkin_timestamp
-                  });
-                }
-                return isValid;
-              });
-
-              if (validCheckins.length > 0) {
-                const formattedAnyCheckins = validCheckins.map(c => ({
-                  photo_url: c.photo_url,
-                  checkin_timestamp: c.checkin_timestamp,
-                  checkin_location_name: c.checkin_location_name,
-                  checkin_lat: c.checkin_lat,
-                  checkin_lng: c.checkin_lng,
-                  created_at: c.checkin_timestamp,
-                  notes: c.notes,
-                  note: c.notes
-                }));
-
-                photos = summarizePhotos(formattedAnyCheckins);
-                console.log(`✅ ${photos.length} photos trouvées (toute période) - agent vérifié`);
-              } else {
-                console.warn('⚠️ Aucune photo valide trouvée après vérification');
-              }
-            }
+            console.log('ℹ️ Aucune photo trouvée dans les checkins antérieurs');
           }
         } catch (fallbackError) {
           console.warn('Erreur lors de la récupération des photos de fallback:', fallbackError.message || fallbackError);
@@ -2744,6 +2603,7 @@ async function buildAgentMonthlyReport({
       locations,
       photos,
       fieldPhoto,
+      fieldPhotos,
       projectRanking,
       fieldTimeHours: presence.fieldTimeHours || 0,
       dailyMissions: presence.dailyMissions || [],  // Nouveau : détail quotidien

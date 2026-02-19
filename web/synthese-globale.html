@@ -12,6 +12,8 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <!-- Configuration Supabase -->
   <script src="/js/supabase-config.js"></script>
+  <!-- App.js pour l'intercepteur de fetch automatique -->
+  <script src="/app.js"></script>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
     integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" />
@@ -94,8 +96,45 @@
       line-height: 1.3;
     }
 
-    /* Colonnes fixes (Rang, Agent) */
-    .summary-table thead th:first-child {
+    /* Bouton email */
+    .btn-email {
+      background: #2563eb;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      padding: 6px 10px;
+      cursor: pointer;
+      font-size: 14px;
+      transition: all 0.2s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .btn-email:hover {
+      background: #1d4ed8;
+      transform: scale(1.05);
+    }
+
+    .btn-email:active {
+      transform: scale(0.95);
+    }
+
+    .btn-email:disabled {
+      background: #9ca3af;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .email-cell {
+      text-align: center;
+      padding: 0.5rem;
+      vertical-align: middle;
+    }
+
+    /* Colonnes fixes (Rang, Email, Agent) */
+    .summary-table thead th:first-child,
+    .summary-table thead th:nth-child(2) {
       position: sticky;
       left: 0;
       z-index: 12;
@@ -106,6 +145,14 @@
     .summary-table thead th:nth-child(2) {
       position: sticky;
       left: 60px;
+      z-index: 12;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-width: 80px;
+    }
+
+    .summary-table thead th:nth-child(3) {
+      position: sticky;
+      left: 140px;
       z-index: 12;
       background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
       min-width: 180px;
@@ -137,6 +184,22 @@
       left: 60px;
       z-index: 9;
       background: white;
+      min-width: 80px;
+    }
+
+    .summary-table tbody td:nth-child(3) {
+      position: sticky;
+      left: 140px;
+      z-index: 9;
+      background: white;
+      min-width: 180px;
+    }
+
+    .summary-table tbody td:nth-child(3) {
+      position: sticky;
+      left: 140px;
+      z-index: 9;
+      background: white;
       min-width: 180px;
     }
 
@@ -145,7 +208,8 @@
     }
 
     .summary-table tbody tr:hover td:first-child,
-    .summary-table tbody tr:hover td:nth-child(2) {
+    .summary-table tbody tr:hover td:nth-child(2),
+    .summary-table tbody tr:hover td:nth-child(3) {
       background-color: #e7f3ff !important;
     }
 
@@ -154,12 +218,14 @@
     }
 
     .summary-table tbody tr:nth-child(even) td:first-child,
-    .summary-table tbody tr:nth-child(even) td:nth-child(2) {
+    .summary-table tbody tr:nth-child(even) td:nth-child(2),
+    .summary-table tbody tr:nth-child(even) td:nth-child(3) {
       background-color: #f8f9fa;
     }
 
     .summary-table tbody tr:nth-child(even):hover td:first-child,
-    .summary-table tbody tr:nth-child(even):hover td:nth-child(2) {
+    .summary-table tbody tr:nth-child(even):hover td:nth-child(2),
+    .summary-table tbody tr:nth-child(even):hover td:nth-child(3) {
       background-color: #e7f3ff !important;
     }
 
@@ -337,8 +403,14 @@
           </small>
         </div>
         <div>
-          <button type="button" class="btn btn-success btn-sm" onclick="exportToCSV()">
+          <button type="button" class="btn btn-info btn-sm me-2" onclick="sendAllReportsByEmail()" title="Envoyer les rapports à tous les agents par email">
+            <i class="bi bi-envelope-check me-1"></i>Envoyer les rapports par email
+          </button>
+          <button type="button" class="btn btn-success btn-sm me-2" onclick="exportToCSV()">
             <i class="bi bi-file-earmark-spreadsheet me-1"></i>Exporter CSV
+          </button>
+          <button type="button" class="btn btn-success btn-sm me-2" onclick="downloadReportHTML()" title="Télécharger le rapport en HTML">
+            <i class="bi bi-file-earmark-arrow-down me-1"></i>Télécharger HTML
           </button>
           <button type="button" class="btn btn-primary btn-sm" onclick="exportToHTML()">
             <i class="bi bi-file-earmark-code me-1"></i>Exporter HTML
@@ -367,29 +439,67 @@
     // Variables globales
     let summaryData = [];
     let allAgents = [];
-    let jwt = localStorage.getItem('jwt');
 
-    // Fonction pour obtenir le token JWT
+    // Fonction pour obtenir le token JWT (vérifie toutes les sources possibles)
     async function getJWT() {
-      if (!jwt) {
-        try {
-          const response = await fetch('/api/profile');
-          if (response.ok) {
-            jwt = localStorage.getItem('jwt');
-          }
-        } catch (e) {
-          console.error('Erreur récupération JWT:', e);
+      const TOKEN_KEYS = ['jwt', 'access_token', 'token', 'sb-access-token', 'sb:token'];
+      
+      // 1. Vérifier dans le localStorage et sessionStorage
+      for (const key of TOKEN_KEYS) {
+        let token = localStorage.getItem(key);
+        if (!token) {
+          token = sessionStorage.getItem(key);
+        }
+        if (token && token.length > 20) {
+          return token.trim();
         }
       }
-      return jwt;
+
+      // 2. Vérifier dans les paramètres d'URL
+      const urlParams = new URLSearchParams(window.location.search);
+      for (const key of TOKEN_KEYS) {
+        const token = urlParams.get(key);
+        if (token && token.length > 20) {
+          return token.trim();
+        }
+      }
+
+      // 3. Vérifier dans window.jwt pour rétrocompatibilité
+      if (typeof window.jwt === 'string' && window.jwt.length > 20) {
+        return window.jwt.trim();
+      }
+
+      // 4. Essayer de récupérer depuis /api/profile si disponible
+      try {
+        const existingToken = localStorage.getItem('jwt') || sessionStorage.getItem('jwt');
+        if (existingToken && existingToken.length > 20) {
+          return existingToken.trim();
+        }
+      } catch (e) {
+        console.error('Erreur récupération JWT:', e);
+      }
+
+      return '';
     }
 
     // Fonction API
     async function api(path, opts = {}) {
       const headers = opts.headers || {};
       if (!(opts.body instanceof FormData)) headers['Content-Type'] = 'application/json';
+      
+      // Récupérer le token
       const token = await getJWT();
-      if (token) headers['Authorization'] = 'Bearer ' + token;
+      
+      // Si pas de token, rediriger vers la page de connexion
+      if (!token || token.length < 20) {
+        console.error('❌ Aucun token JWT trouvé. Redirection vers la page de connexion...');
+        alert('Votre session a expiré. Veuillez vous reconnecter.');
+        window.location.href = '/index.html';
+        throw new Error('Token d\'accès requis');
+      }
+      
+      // Ajouter le token dans les headers
+      headers['Authorization'] = 'Bearer ' + token;
 
       const res = await fetch('/api' + path, {
         method: opts.method || 'GET',
@@ -398,13 +508,34 @@
       });
 
       if (res.status === 401) {
+        console.error('❌ Erreur 401: Token invalide ou expiré. Redirection...');
+        localStorage.removeItem('jwt');
+        sessionStorage.removeItem('jwt');
         window.location.href = '/index.html';
         throw new Error('Non autorisé');
       }
 
       if (!res.ok) {
         const errorText = await res.text();
-        throw new Error(errorText || res.statusText);
+        let errorMessage = errorText || res.statusText;
+        
+        // Essayer de parser l'erreur JSON
+        try {
+          const errorJson = JSON.parse(errorText);
+          errorMessage = errorJson.error || errorJson.message || errorMessage;
+        } catch (e) {
+          // Ce n'est pas du JSON, utiliser le texte brut
+        }
+        
+        // Si l'erreur indique un token manquant, rediriger
+        if (errorMessage.includes('Token') || errorMessage.includes('token') || errorMessage.includes('MISSING_TOKEN')) {
+          console.error('❌ Token manquant dans la réponse. Redirection...');
+          localStorage.removeItem('jwt');
+          sessionStorage.removeItem('jwt');
+          window.location.href = '/index.html';
+        }
+        
+        throw new Error(errorMessage);
       }
 
       const ct = res.headers.get('content-type') || '';
@@ -573,30 +704,76 @@
               }
 
               // Extraire les valeurs de présence avec plusieurs fallbacks
-              // Le rapport mensuel retourne directement presence.workedDays, presence.workingDays, etc.
-              // Ces valeurs sont calculées depuis les checkins et missions dans summarizePresence()
-              const workedDays = Number(presence.workedDays || presence.daysWithPresence || 0);
-              const workingDays = Number(presence.workingDays || presence.totalWorkingDays || 22);
-              const permissionDays = Number(presence.permissionDays || 0);
+              // Utiliser les mêmes sources que dans agent-dashboard.html pour garantir la cohérence
+              // 1. Vérifier d'abord dans le classement du projet (projectRanking) si disponible
+              let workedDays = 0;
+              let workingDays = 22;
+              let presenceRate = 0;
+              let fieldTimeHours = 0;
+              let missionsCount = 0;
+              let permissionDays = 0;
 
-              // Calculer le taux de présence si non fourni
-              let presenceRate = Number(presence.presenceRate || 0);
-              if (presenceRate === 0 && workingDays > 0 && workedDays > 0) {
-                // Calculer le taux de présence: (jours travaillés / jours ouvrables) * 100
-                presenceRate = Math.round((workedDays / workingDays) * 1000) / 10;
+              const currentAgentId = String(agent.id || agent.user_id);
+              if (report.projectRanking && Array.isArray(report.projectRanking)) {
+                const agentRankingEntry = report.projectRanking.find(entry => 
+                  String(entry.agentId || entry.agent_id || entry.id) === currentAgentId
+                );
+                if (agentRankingEntry) {
+                  // Utiliser les valeurs du classement si disponibles
+                  workedDays = Number(agentRankingEntry.workedDays || agentRankingEntry.attendanceDays || agentRankingEntry.presenceDays || 0);
+                  workingDays = Number(agentRankingEntry.workingDays || agentRankingEntry.totalWorkingDays || 22);
+                  presenceRate = Number(agentRankingEntry.presenceRate || agentRankingEntry.presence_rate || 0);
+                  fieldTimeHours = Number(agentRankingEntry.fieldTimeHours || agentRankingEntry.field_time_hours || 0);
+                  missionsCount = Number(agentRankingEntry.missionsCount || agentRankingEntry.missions_count || agentRankingEntry.completedMissionsCount || 0);
+                  console.log('✅ Données extraites depuis projectRanking pour agent', currentAgentId);
+                }
               }
 
-              // Extraire les activités - vérifier plusieurs emplacements
-              const tepRate = Number(activities.performance?.executionRate || activities.tep || 0);
-              const plannedTotal = Number(activities.total || 0);
-              const realizedTotal = Number(activities.performance?.realized || 0);
-              const notRealizedTotal = Number(activities.performance?.notRealized || 0);
+              // 2. Fallback: utiliser les valeurs du rapport (report.presence) si le classement n'a pas de valeurs
+              // Le rapport mensuel retourne directement presence.workedDays, presence.workingDays, etc.
+              // Ces valeurs sont calculées depuis les checkins et missions dans summarizePresence()
+              if (workedDays === 0 || presenceRate === 0) {
+                const reportWorkedDays = Number(presence.workedDays || presence.daysWithPresence || presence.attendanceDays || 0);
+                const reportWorkingDays = Number(presence.workingDays || presence.totalWorkingDays || 22);
+                const reportPresenceRate = Number(presence.presenceRate || 0);
+                
+                // Utiliser les valeurs du rapport si elles sont meilleures (non nulles)
+                if (reportWorkedDays > workedDays) {
+                  workedDays = reportWorkedDays;
+                }
+                if (reportWorkingDays > 0) {
+                  workingDays = reportWorkingDays;
+                }
+                if (reportPresenceRate > 0) {
+                  presenceRate = reportPresenceRate;
+                }
+                
+                // Si presenceRate est toujours 0, le calculer depuis workedDays et workingDays
+                if (presenceRate === 0 && workingDays > 0 && workedDays > 0) {
+                  presenceRate = Math.round((workedDays / workingDays) * 1000) / 10;
+                }
+              }
 
-              // Extraire le temps terrain et les missions
-              // fieldTimeHours est calculé depuis les missions (date_start -> date_end) dans summarizePresence()
-              // missionsCount est le nombre total de missions pour le mois
-              const fieldTimeHours = Number(presence.fieldTimeHours || presence.fieldTime || 0);
-              const missionsCount = Number(presence.missionsCount || 0);
+              // Extraire les jours permissionnaires
+              permissionDays = Number(presence.permissionDays || 0);
+
+              // Extraire le temps terrain et les missions depuis le rapport si non trouvés dans le classement
+              if (fieldTimeHours === 0) {
+                fieldTimeHours = Number(presence.fieldTimeHours || presence.fieldTime || 0);
+              }
+              if (missionsCount === 0) {
+                missionsCount = Number(presence.missionsCount || presence.missions_count || 0);
+              }
+
+              // Extraire les activités - vérifier plusieurs emplacements (même logique que agent-dashboard.html)
+              const tepRate = Number(activities.performance?.executionRate || activities.tep || activities.performance?.tep || 0);
+              const plannedTotal = Number(activities.total || 0);
+              const realizedTotal = Number(activities.performance?.realized || activities.realized || 0);
+              const partiallyRealizedTotal = Number(activities.performance?.partiallyRealized || activities.partiallyRealized || activities.partially_realized || 0);
+              const inProgressTotal = Number(activities.performance?.inProgress || activities.inProgress || activities.in_progress || 0);
+              
+              // Calculer non réalisé comme : planifié - (réalisé + en cours + partiellement réalisé)
+              const notRealizedTotal = Math.max(0, plannedTotal - (realizedTotal + partiallyRealizedTotal + inProgressTotal));
 
               console.log('📊 Données extraites détaillées pour agent', agent.id || agent.user_id, ':', {
                 presenceRaw: presence,
@@ -610,18 +787,24 @@
                 activitiesRaw: activities,
                 plannedTotal,
                 realizedTotal,
+                partiallyRealizedTotal,
+                inProgressTotal,
                 notRealizedTotal,
                 tepRate
               });
 
-              // Vérification: si workedDays est 1 pour tous, il y a un problème
-              if (workedDays === 1 && presence.totalCheckins > 1) {
-                console.warn('⚠️ ATTENTION: workedDays = 1 mais totalCheckins > 1. Données de présence suspectes:', {
-                  agentId: agent.id || agent.user_id,
+              // Vérification: si workedDays est suspect (1 ou 0 alors qu'il y a des checkins), utiliser totalCheckins comme indicateur
+              const totalCheckins = Number(presence.totalCheckins || 0);
+              if ((workedDays === 1 || workedDays === 0) && totalCheckins > 1) {
+                console.warn('⚠️ ATTENTION: workedDays suspect pour agent', currentAgentId, {
                   workedDays,
-                  totalCheckins: presence.totalCheckins,
-                  presenceObject: presence
+                  totalCheckins,
+                  presenceObject: presence,
+                  fromRanking: report.projectRanking?.find(e => String(e.agentId || e.agent_id || e.id) === currentAgentId)
                 });
+                // Si workedDays est 1 mais qu'il y a plusieurs checkins, essayer de déduire depuis totalCheckins
+                // Un checkin par jour minimum, donc workedDays devrait être au moins égal au nombre de jours uniques avec checkins
+                // Mais on ne peut pas le calculer sans les données brutes, donc on garde la valeur de l'API
               }
 
               // Calculer les heures moyennes par mission par jour
@@ -664,6 +847,8 @@
                 avgHoursPerMissionPerDay: avgHoursPerMissionPerDay,
                 plannedTotal: plannedTotal,
                 realizedTotal: realizedTotal,
+                partiallyRealizedTotal: partiallyRealizedTotal,
+                inProgressTotal: inProgressTotal,
                 notRealizedTotal: notRealizedTotal,
                 tepRate: tepRate,
                 compositeScore: compositeScore,
@@ -687,6 +872,8 @@
               avgHoursPerMissionPerDay: 0,
               plannedTotal: 0,
               realizedTotal: 0,
+              partiallyRealizedTotal: 0,
+              inProgressTotal: 0,
               notRealizedTotal: 0,
               tepRate: 0,
               compositeScore: 0,
@@ -787,10 +974,11 @@
           <thead>
             <tr>
               <th rowspan="2">Rang</th>
+              <th rowspan="2">Email</th>
               <th rowspan="2">Agent</th>
               <th colspan="4">Présence</th>
               <th colspan="1">Temps Terrain</th>
-              <th colspan="3">Activités</th>
+              <th colspan="5">Activités</th>
               <th rowspan="2">TEP</th>
               <th rowspan="2">Score<br>Composite</th>
             </tr>
@@ -804,6 +992,8 @@
 
               <th>Planifiées</th>
               <th>Réalisées</th>
+              <th>Partiellement<br>réalisées</th>
+              <th>En cours</th>
               <th>Non<br>réalisées</th>
             </tr>
           </thead>
@@ -822,9 +1012,16 @@
           ? `${avgHoursPerMissionPerDay.toFixed(2)}h`
           : '0h';
 
+        const emailIcon = data.email ? 
+          `<button class="btn-email" onclick="sendReportToAgent(${data.agentId}, '${escapeHtml(data.email)}', '${escapeHtml(data.agentName)}', '${data.project || ''}')" title="Envoyer le rapport par email">
+            <i class="bi bi-envelope"></i>
+          </button>` : 
+          '<span class="text-muted" title="Email non disponible">-</span>';
+        
         tableHTML += `
           <tr${errorRow}>
             <td class="rank-cell">${data.rank}</td>
+            <td class="email-cell">${emailIcon}</td>
             <td class="agent-name">${escapeHtml(data.agentName)}</td>
             <td class="${presenceClass} metric-cell">${data.presenceRate.toFixed(1)}%</td>
             <td class="number-cell">${data.workedDays}</td>
@@ -835,6 +1032,8 @@
 
             <td class="number-cell">${data.plannedTotal}</td>
             <td class="text-success fw-semibold number-cell">${data.realizedTotal}</td>
+            <td class="text-warning fw-semibold number-cell">${data.partiallyRealizedTotal || 0}</td>
+            <td class="text-info fw-semibold number-cell">${data.inProgressTotal || 0}</td>
             <td class="text-danger fw-semibold number-cell">${data.notRealizedTotal}</td>
             <td class="${tepClass} metric-cell">${data.tepRate.toFixed(1)}%</td>
             <td class="${compositeClass} metric-cell">${data.compositeScore.toFixed(1)}</td>
@@ -875,7 +1074,7 @@
         'Rang', 'Agent', 'Projet',
         'Taux Présence (%)', 'Jours Présents', 'Jours Permissionnaires', 'Jours Ouvrés',
         'Temps Terrain Total (h)', 'Nombre Missions', 'Heures par Mission par Jour',
-        'Activités Planifiées', 'Activités Réalisées', 'Activités Non réalisées',
+        'Activités Planifiées', 'Activités Réalisées', 'Activités Partiellement réalisées', 'Activités En cours', 'Activités Non réalisées',
         'TEP (%)', 'Score Composite'
       ];
 
@@ -893,6 +1092,8 @@
         (data.avgHoursPerMissionPerDay || 0).toFixed(2),
         data.plannedTotal,
         data.realizedTotal,
+        data.partiallyRealizedTotal || 0,
+        data.inProgressTotal || 0,
         data.notRealizedTotal,
         data.tepRate.toFixed(1),
         data.compositeScore.toFixed(1)
@@ -979,6 +1180,285 @@
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
+    }
+
+    // Fonction pour télécharger le rapport en HTML (similaire à agent-dashboard.html)
+    window.downloadReportHTML = async function () {
+      if (summaryData.length === 0) {
+        alert('Aucun rapport à télécharger. Veuillez d\'abord charger la synthèse.');
+        return;
+      }
+
+      // Afficher un indicateur de chargement
+      const loadingMsg = document.createElement('div');
+      loadingMsg.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,0.8);color:white;padding:20px;border-radius:8px;z-index:10000;';
+      loadingMsg.innerHTML = 'Préparation de l\'export HTML...';
+      document.body.appendChild(loadingMsg);
+
+      try {
+        const monthValue = document.getElementById('month-filter').value;
+        const projectFilter = document.getElementById('project-filter').value;
+        const projectName = projectFilter || 'Tous_projets';
+        const monthLabel = monthValue.replace('-', '_');
+        const filename = `Synthese_${projectName}_${monthLabel}.html`;
+
+        // Récupérer le tableau HTML
+        const tableElement = document.querySelector('.summary-table');
+        if (!tableElement) {
+          throw new Error('Tableau non trouvé');
+        }
+
+        const tableHTML = tableElement.outerHTML;
+        const statsHTML = document.getElementById('stats-summary').innerHTML;
+
+        // Récupérer tous les styles CSS de la page
+        const allStyles = Array.from(document.styleSheets)
+          .map(sheet => {
+            try {
+              return Array.from(sheet.cssRules || [])
+                .map(rule => rule.cssText)
+                .join('\n');
+            } catch (e) {
+              return '';
+            }
+          })
+          .filter(Boolean)
+          .join('\n');
+
+        const htmlContent = `<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Synthèse Globale - ${escapeHtml(projectName)} - ${escapeHtml(monthValue)}</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+  <style>
+    ${allStyles}
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      padding: 20px;
+      background: #f8f9fa;
+    }
+    .summary-table-container {
+      background: white;
+      border-radius: 8px;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+      padding: 1.5rem;
+      margin-top: 1.5rem;
+    }
+    .print-header {
+      text-align: center;
+      margin-bottom: 2rem;
+      padding-bottom: 1rem;
+      border-bottom: 2px solid #dee2e6;
+    }
+    .print-header h1 { color: #2c3e50; margin-bottom: 0.5rem; }
+    .print-header p { color: #6c757d; margin: 0; }
+    @media print {
+      body { padding: 0; background: white; }
+      .summary-table-container { box-shadow: none; border: 1px solid #dee2e6; }
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="print-header no-print">
+      <h1><i class="bi bi-table me-2"></i>Synthèse Globale des Rapports</h1>
+      <p>${escapeHtml(projectName)} - ${escapeHtml(monthValue)}</p>
+      <p class="text-muted small">Généré le ${new Date().toLocaleString('fr-FR')}</p>
+      <button class="btn btn-primary mt-3 no-print" onclick="window.print()">
+        <i class="bi bi-printer me-1"></i>Imprimer
+      </button>
+    </div>
+    <div class="stats-summary">${statsHTML}</div>
+    <div class="summary-table-container">
+      ${tableHTML}
+    </div>
+  </div>
+</body>
+</html>`;
+
+        const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        
+        alert('✅ Rapport HTML téléchargé avec succès !');
+      } catch (error) {
+        console.error('Erreur lors de l\'export:', error);
+        alert('❌ Erreur lors de l\'export du rapport. Veuillez réessayer.');
+      } finally {
+        document.body.removeChild(loadingMsg);
+      }
+    };
+
+    // Fonction pour envoyer le rapport d'un agent par email
+    // Génère le rapport, le télécharge automatiquement, puis l'envoie par email
+    async function sendReportToAgent(agentId, email, agentName, projectName) {
+      const monthValue = document.getElementById('month-filter').value;
+      
+      if (!monthValue) {
+        alert('Veuillez sélectionner un mois');
+        return;
+      }
+
+      if (!confirm(`Générer, télécharger et envoyer le rapport mensuel de ${agentName} pour le mois ${monthValue} ?`)) {
+        return;
+      }
+
+      const loadingOverlay = document.getElementById('loading-overlay');
+      const loadingText = document.getElementById('loading-text');
+      loadingOverlay.style.display = 'flex';
+      loadingText.textContent = `Génération du rapport pour ${agentName}...`;
+
+      try {
+        const token = await getJWT();
+        if (!token || token.length < 20) {
+          throw new Error('Token d\'accès requis');
+        }
+
+        // Étape 1: Générer le rapport et l'envoyer par email
+        console.log('📧 Génération et envoi du rapport pour l\'agent', agentId);
+        loadingText.textContent = `Génération du rapport...`;
+        
+        const response = await fetch('/api/agents/send-report', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            agentId: agentId,
+            email: email,
+            month: monthValue,
+            projectName: projectName || ''
+          })
+        });
+
+        if (!response.ok) {
+          const errorText = await response.text();
+          let errorMessage = errorText;
+          try {
+            const errorJson = JSON.parse(errorText);
+            errorMessage = errorJson.error || errorJson.message || errorMessage;
+          } catch (e) {
+            // Ce n'est pas du JSON
+          }
+          throw new Error(errorMessage);
+        }
+
+        const result = await response.json();
+
+        if (!result.success) {
+          throw new Error(result.error || 'Erreur lors de l\'envoi du rapport');
+        }
+
+        // Étape 2: Télécharger automatiquement le fichier HTML
+        if (result.reportHtml && result.fileName) {
+          loadingText.textContent = `Téléchargement du rapport...`;
+          
+          const blob = new Blob([result.reportHtml], { type: 'text/html;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = result.fileName;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          
+          console.log('✅ Fichier HTML téléchargé:', result.fileName);
+        }
+
+        // Étape 3: Confirmer l'envoi par email
+        alert(`✅ Rapport généré et téléchargé!\n\n📧 Le rapport a été envoyé par email à ${agentName} (${email})\n\n📁 Le fichier HTML a été téléchargé automatiquement.`);
+        
+      } catch (error) {
+        console.error('Erreur lors de l\'envoi du rapport:', error);
+        alert('❌ Erreur lors de l\'envoi du rapport: ' + (error.message || 'Erreur inconnue'));
+      } finally {
+        loadingOverlay.style.display = 'none';
+      }
+    }
+
+    // Fonction pour envoyer tous les rapports par email
+    async function sendAllReportsByEmail() {
+      const projectFilter = document.getElementById('project-filter').value;
+      const monthValue = document.getElementById('month-filter').value;
+
+      if (!monthValue) {
+        alert('Veuillez sélectionner un mois');
+        return;
+      }
+
+      if (!projectFilter) {
+        alert('Veuillez sélectionner un projet');
+        return;
+      }
+
+      // Utiliser la valeur normalisée du projet (value du select) pour la recherche dans la BD
+      // Le text est juste pour l'affichage
+      const projectName = projectFilter; // Utiliser la valeur normalisée du select
+      
+      if (!confirm(`Êtes-vous sûr de vouloir envoyer les rapports mensuels à tous les agents du projet "${projectName}" pour le mois ${monthValue} ?`)) {
+        return;
+      }
+
+      const loadingOverlay = document.getElementById('loading-overlay');
+      const loadingText = document.getElementById('loading-text');
+      loadingOverlay.style.display = 'flex';
+      loadingText.textContent = 'Envoi des rapports par email...';
+
+      try {
+        const token = await getJWT();
+        if (!token || token.length < 20) {
+          throw new Error('Token d\'accès requis');
+        }
+
+        const response = await fetch('/api/agents/send-all-reports-email', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            projectName: projectName,
+            month: monthValue
+          })
+        });
+
+        if (!response.ok) {
+          const errorText = await response.text();
+          let errorMessage = errorText;
+          try {
+            const errorJson = JSON.parse(errorText);
+            errorMessage = errorJson.error || errorJson.message || errorMessage;
+          } catch (e) {
+            // Ce n'est pas du JSON
+          }
+          throw new Error(errorMessage);
+        }
+
+        const result = await response.json();
+
+        if (result.success) {
+          alert(`✅ Rapports envoyés avec succès!\n\n${result.message}\n\nTotal: ${result.results.total}\nRéussis: ${result.results.sent}\nÉchecs: ${result.results.failed}${result.results.errors.length > 0 ? '\n\nErreurs:\n' + result.results.errors.map(e => `- ${e.agentName}: ${e.error}`).join('\n') : ''}`);
+        } else {
+          throw new Error(result.error || 'Erreur lors de l\'envoi des rapports');
+        }
+      } catch (error) {
+        console.error('Erreur lors de l\'envoi des rapports:', error);
+        alert('❌ Erreur lors de l\'envoi des rapports: ' + (error.message || 'Erreur inconnue'));
+      } finally {
+        loadingOverlay.style.display = 'none';
+      }
     }
 
     // Initialisation

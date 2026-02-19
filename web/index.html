@@ -1163,6 +1163,11 @@
           <span style="font-size: 24px;">🧹</span>
           <span>Cache</span>
         </button>
+        <!-- Bouton Archives (visible uniquement pour admin et superadmin) -->
+        <a href="/archive-manager.html" id="archive-manager-link" class="navbar-link admin-only" title="Gestionnaire d'Archives" style="display: none !important;">
+          <span style="font-size: 24px;">📦</span>
+          <span>Archives</span>
+        </a>
       </div>
       
       <div class="navbar-nav">
@@ -1266,6 +1271,10 @@
                 <a href="/synthese-globale.html" class="btn-primary" style="display: inline-block; text-decoration: none; text-align: center; flex: 1; min-width: 120px;">
                   <span class="btn-icon">📊</span>
                   Synthèse Globale
+                </a>
+                <a href="/archive-manager.html" id="archive-manager-link-content" class="btn-primary admin-only" style="display: none; text-decoration: none; text-align: center; flex: 1; min-width: 120px;">
+                  <span class="btn-icon">📦</span>
+                  Archives
                 </a>
               </div>
             </div>

@@ -63,6 +63,12 @@ class CircularNav extends HTMLElement {
         roles: ['ADMIN', 'SUPERADMIN']
       },
       { 
+        name: 'Archives', 
+        href: '/archive-manager.html', 
+        icon: '📦',
+        roles: ['ADMIN', 'SUPERADMIN']
+      },
+      { 
         name: 'Aide', 
         href: '/help.html', 
         icon: '❓',
