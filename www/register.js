@@ -9,6 +9,10 @@ const verificationFormDiv = document.getElementById('verification-form');
 const successContainer = document.getElementById('success-container');
 const successMessage = document.getElementById('success-message');
 const errorMessage = document.getElementById('error-message');
+const verificationCodeDisplay = document.getElementById('verification-code-display');
+const displayedCode = document.getElementById('displayed-code');
+const verificationCodePopup = document.getElementById('verification-code-popup');
+const popupCode = document.getElementById('popup-code');
 const submitBtn = document.getElementById('submitBtn');
 const verifyBtn = document.getElementById('verifyBtn');
 const btnText = document.getElementById('btnText');
@@ -94,6 +98,39 @@ function showEnhancedErrorMessage(message, suggestions = []) {
   setTimeout(() => {
     errorMessage.style.display = 'none';
   }, 8000);
+}
+
+// Fonction pour afficher le code de vérification à l'écran
+function showVerificationCode(code) {
+  if (!code) return;
+  
+  // Afficher dans le conteneur principal
+  if (verificationCodeDisplay && displayedCode) {
+    displayedCode.textContent = code;
+    verificationCodeDisplay.style.display = 'block';
+  }
+  
+  // Afficher dans la popup fixe
+  if (verificationCodePopup && popupCode) {
+    popupCode.textContent = code;
+    verificationCodePopup.style.display = 'block';
+    
+    // Auto-masquer après 30 secondes
+    setTimeout(() => {
+      if (verificationCodePopup) {
+        verificationCodePopup.style.display = 'none';
+      }
+    }, 30000);
+  }
+  
+  console.log('🔢 Code de vérification affiché:', code);
+}
+
+// Fonction pour fermer la popup de code
+function closeVerificationPopup() {
+  if (verificationCodePopup) {
+    verificationCodePopup.style.display = 'none';
+  }
 }
 
 // Fonction pour basculer entre les formulaires
@@ -240,6 +277,14 @@ registerForm.addEventListener('submit', async (e) => {
     const result = await api('/register', 'POST', data);
     
     if (result.success) {
+      // Vérifier si un code de vérification est retourné (mode dev ou email échoué)
+      if (result.verification_code) {
+        showVerificationCode(result.verification_code);
+        showMessage('Compte créé ! Code de vérification affiché car l\'envoi d\'email a échoué.', 'success');
+      } else {
+        showMessage('Code de validation envoyé par email. Vérifiez votre boîte mail.', 'success');
+      }
+      
       if (result.admin_created) {
         // Admin principal créé
         showMessage('Administrateur principal créé avec succès ! Vous pouvez maintenant vous connecter.', 'success');
@@ -260,7 +305,6 @@ registerForm.addEventListener('submit', async (e) => {
           showMessage("Inscription Administrateur: le code a été envoyé au Super Admin. Veuillez vous rapprocher de l'Équipe de développeur pour obtenir votre code au +2290196911346.", 'success');
         } else {
           showForm('verification');
-          showMessage('Code de validation envoyé par email. Vérifiez votre boîte mail.', 'success');
         }
       }
     } else {
@@ -385,7 +429,13 @@ resendBtn.addEventListener('click', async () => {
     const result = await api('/resend-code', 'POST', { email: currentEmail });
     
     if (result.success) {
-      showMessage('Nouveau code envoyé par email', 'success');
+      // Vérifier si un code est retourné (email échoué)
+      if (result.verification_code) {
+        showVerificationCode(result.verification_code);
+        showMessage(result.message || 'Nouveau code affiché car l\'email a échoué', 'success');
+      } else {
+        showMessage(result.message || 'Nouveau code envoyé par email', 'success');
+      }
     } else {
       showMessage('Erreur lors du renvoi du code', 'error');
     }

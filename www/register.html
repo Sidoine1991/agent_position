@@ -242,6 +242,67 @@
         @keyframes spin {
             to { transform: rotate(360deg); }
         }
+        
+        /* Indicateur de code de vérification fixe */
+        .verification-code-popup {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: linear-gradient(135deg, #ff6b6b 0%, #ee5a24 100%);
+            color: white;
+            padding: 15px 20px;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(238, 90, 36, 0.3);
+            z-index: 1000;
+            max-width: 300px;
+            animation: slideIn 0.5s ease, pulse 2s infinite;
+            border: 2px solid #fff;
+        }
+        
+        .verification-code-popup .code {
+            font-size: 28px;
+            font-weight: bold;
+            letter-spacing: 4px;
+            text-align: center;
+            margin: 10px 0;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+        
+        .verification-code-popup .close-btn {
+            position: absolute;
+            top: 5px;
+            right: 10px;
+            background: none;
+            border: none;
+            color: white;
+            font-size: 20px;
+            cursor: pointer;
+            opacity: 0.8;
+        }
+        
+        .verification-code-popup .close-btn:hover {
+            opacity: 1;
+        }
+        
+        @keyframes slideIn {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+        
+        @keyframes pulse {
+            0%, 100% {
+                transform: scale(1);
+            }
+            50% {
+                transform: scale(1.05);
+            }
+        }
     </style>
 </head>
 <body>
@@ -268,6 +329,16 @@
                 <!-- Messages de succès/erreur -->
                 <div id="success-message" class="success-message" style="display: none;"></div>
                 <div id="error-message" class="error-message" style="display: none;"></div>
+                
+                <!-- Code de vérification affiché à l'écran (en cas d'échec email) -->
+                <div id="verification-code-display" style="display: none; background: #fff3cd; border: 1px solid #ffeaa7; border-radius: 10px; padding: 15px; margin-bottom: 20px; text-align: center;">
+                    <p style="margin: 0; color: #856404; font-size: 14px; line-height: 1.4;">
+                        <strong>📧 Email non reçu ?</strong><br>
+                        Utilisez ce code de vérification directement :<br>
+                        <span id="displayed-code" style="font-size: 24px; font-weight: bold; color: #d63384; letter-spacing: 3px; margin: 10px 0; display: inline-block;"></span><br>
+                        <small>Ce code est affiché car l'envoi d'email a échoué</small>
+                    </p>
+                </div>
                 
                 <!-- Formulaire d'inscription -->
                 <div id="register-form">
@@ -439,6 +510,17 @@
                     </button>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- Popup fixe pour le code de vérification -->
+    <div id="verification-code-popup" class="verification-code-popup" style="display: none;">
+        <button class="close-btn" onclick="closeVerificationPopup()">×</button>
+        <div style="text-align: center;">
+            <strong>📧 Email échoué ?</strong>
+            <p style="margin: 8px 0; font-size: 12px;">Utilisez ce code :</p>
+            <div class="code" id="popup-code"></div>
+            <small style="opacity: 0.9;">Copiez ce code pour valider votre compte</small>
         </div>
     </div>
 

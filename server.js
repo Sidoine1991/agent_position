@@ -3543,31 +3543,34 @@ app.post('/api/register', async (req, res) => {
 
     // Envoyer l'email de vérification (non-bloquant)
     // Option d'activation de l'envoi d'email via variable d'environnement
+    let emailSent = false;
     if ((process.env.SEND_VERIFICATION_EMAIL || 'true').toLowerCase() === 'true') {
       try {
         const superAdmin = 'syebadokpo@gmail.com';
         const recipient = (role_db === 'admin') ? superAdmin : email;
         await sendVerificationEmail(recipient, verificationCode, email);
         console.log('✅ Email de vérification envoyé à:', recipient, '(pour compte:', email, ')');
+        emailSent = true;
       } catch (emailError) {
         console.warn('⚠️ Email de vérification non envoyé:', emailError.message);
-        // Ne pas faire échouer l'inscription si l'email ne peut pas être envoyé
+        emailSent = false;
       }
     } else {
       console.log('✉️ Envoi email de vérification désactivé (SEND_VERIFICATION_EMAIL != true)');
+      emailSent = false;
     }
 
     res.json({
       success: true,
-      message: 'Compte créé avec succès. Vérifiez votre email.',
+      message: emailSent ? 'Compte créé avec succès. Vérifiez votre email.' : 'Compte créé ! Code de vérification affiché car l\'envoi d\'email a échoué.',
       user: {
         id: newUser.id,
         email: newUser.email,
         name: newUser.name,
         role: newUser.role
       },
-      // Expose le code en DEV pour faciliter les tests si l'email n'est pas configuré
-      ...(process.env.NODE_ENV !== 'production' ? { verification_code: verificationCode } : {})
+      // Toujours inclure le code si l'email a échoué ou en mode développement
+      verification_code: (!emailSent || process.env.NODE_ENV !== 'production') ? verificationCode : undefined
     });
 
   } catch (error) {
@@ -3673,16 +3676,23 @@ app.post('/api/resend-code', async (req, res) => {
     if (updateError) throw updateError;
 
     // Envoyer l'email (non bloquant)
+    let emailSent = false;
     try {
       const superAdmin = process.env.SUPERADMIN_EMAIL || process.env.EMAIL_USER;
       const recipient = (user.role === 'admin' && superAdmin) ? superAdmin : email;
       await sendVerificationEmail(recipient, verificationCode, email);
       console.log('✅ Email de vérification renvoyé à:', recipient, '(pour compte:', email, ')');
+      emailSent = true;
     } catch (emailError) {
       console.warn('⚠️ Email de vérification non renvoyé:', emailError.message);
+      emailSent = false;
     }
 
-    res.json({ success: true, message: 'Nouveau code envoyé par email' });
+    res.json({ 
+      success: true, 
+      message: emailSent ? 'Nouveau code envoyé par email' : 'Nouveau code généré (affiché à l\'écran car l\'email a échoué)',
+      verification_code: !emailSent ? verificationCode : undefined
+    });
 
   } catch (error) {
     console.error('Erreur resend-code:', error);
@@ -11495,6 +11505,16 @@ async function sendVerificationEmail(email, code, newAccountEmail) {
             <div style="background: #f8f9fa; border: 1px solid #ddd; padding: 15px; margin: 20px 0; text-align: center; font-size: 24px; letter-spacing: 5px; font-weight: bold; color: #007bff;">
               ${escapeHtml(code)}
             </div>
+            <div style="background: #fff3cd; border: 1px solid #ffeaa7; padding: 15px; margin: 20px 0; border-radius: 5px;">
+              <p style="margin: 0; color: #856404;"><strong>Mot de passe temporaire :</strong></p>
+              <p style="margin: 5px 0; font-size: 18px; font-weight: bold; color: #d63384;">TempPass123!</p>
+            </div>
+            <p><strong>Instructions :</strong></p>
+            <ol style="color: #666; line-height: 1.6;">
+              <li>Utilisez le code de vérification ci-dessus pour activer votre compte</li>
+              <li>Connectez-vous avec votre email et le mot de passe temporaire : <strong>TempPass123!</strong></li>
+              <li>Changez immédiatement votre mot de passe après la première connexion</li>
+            </ol>
             <p>Ce code est valable pendant 15 minutes.</p>
             <p>Si vous n'avez pas demandé cette vérification, veuillez ignorer cet email.</p>
           </div>
