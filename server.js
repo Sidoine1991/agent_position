@@ -7727,7 +7727,7 @@ app.post('/api/sync/offline-checkins', authenticateToken, async (req, res) => {
 
     for (const checkin of checkins) {
       try {
-        // Préparer les données pour Supabase
+        // Préparer les données pour Supabase avec validation améliorée
         const checkinData = {
           user_id: req.user.id,
           lat: Number(checkin.lat),
@@ -7737,15 +7737,47 @@ app.post('/api/sync/offline-checkins', authenticateToken, async (req, res) => {
           accuracy: checkin.accuracy ? Number(checkin.accuracy) : null,
           note: checkin.note || null,
           photo_url: checkin.photo_url || checkin.photo_path || null,
-          mission_id: checkin.mission_id || null
+          mission_id: checkin.mission_id || null,
+          // Ajouter les champs géographiques pour compatibilité
+          commune: checkin.commune || null,
+          arrondissement: checkin.arrondissement || null,
+          village: checkin.village || null,
+          device_info: checkin.device_info || {},
+          battery_level: checkin.battery_level ? Number(checkin.battery_level) : null,
+          network_type: checkin.network_type || null
         };
 
-        // Insérer dans Supabase
-        const { data, error } = await supabaseClient
-          .from('checkins')
-          .insert([checkinData])
-          .select()
-          .single();
+        // Validation des coordonnées
+        if (isNaN(checkinData.lat) || isNaN(checkinData.lon)) {
+          throw new Error('Coordonnées GPS invalides');
+        }
+
+        // Vérification de l'existence de l'utilisateur (avec retry)
+        const { data: userExists, error: userCheckError } = await safeSupabaseQuery(() =>
+          supabaseClient
+            .from('users')
+            .select('id, name, role')
+            .eq('id', req.user.id)
+            .single()
+        );
+
+        if (userCheckError || !userExists) {
+          console.error('❌ Utilisateur inexistant pour checkin:', req.user.id);
+          errors.push({ 
+            checkin: checkin.id || 'unknown', 
+            error: 'Utilisateur non trouvé. Veuillez vous reconnecter.' 
+          });
+          continue;
+        }
+
+        // Insérer dans Supabase avec retry automatique
+        const { data, error } = await safeSupabaseQuery(() =>
+          supabaseClient
+            .from('checkins')
+            .insert([checkinData])
+            .select()
+            .single()
+        );
 
         if (error) {
           console.error(`❌ Erreur insertion checkin ${checkin.id || 'unknown'}:`, error);
@@ -7753,6 +7785,36 @@ app.post('/api/sync/offline-checkins', authenticateToken, async (req, res) => {
         } else {
           console.log(`✅ Checkin synchronisé: ID ${data.id}`);
           syncedCount++;
+
+          // Créer automatiquement une présence associée si possible
+          try {
+            const presenceData = {
+              user_id: req.user.id,
+              start_time: checkinData.start_time,
+              end_time: null,
+              location_lat: checkinData.lat,
+              location_lng: checkinData.lon,
+              location_name: checkinData.commune || 'Checkin mobile',
+              notes: checkinData.note || 'Checkin hors ligne synchronisé',
+              photo_url: checkinData.photo_url,
+              status: 'completed',
+              checkin_type: checkinData.type,
+              created_at: checkinData.start_time,
+              zone_id: null,
+              within_tolerance: true,
+              distance_from_reference_m: null,
+              tolerance_meters: 500
+            };
+
+            await safeSupabaseQuery(() =>
+              supabaseClient
+                .from('presences')
+                .insert(presenceData)
+            );
+          } catch (presenceError) {
+            console.warn('⚠️ Erreur création présence associée:', presenceError.message);
+            // Ne pas échouer la synchronisation si la présence échoue
+          }
         }
       } catch (e) {
         console.error(`❌ Erreur traitement checkin:`, e);
