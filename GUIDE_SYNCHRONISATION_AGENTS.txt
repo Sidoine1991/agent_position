@@ -1,0 +1,82 @@
+GUIDE SYNCHRONISATION POUR AGENTS CCRB
+
+📋 QUE FAIRE SI VOUS AVEZ DES DONNÉES EN ATTENTE ?
+
+🔍 VÉRIFIER VOTRE STATUT
+- Regardez l'indicateur en haut à droite
+- Nombre affiché = check-ins en attente
+- 🟢 Vert = synchronisé | 🟡 Jaune = en cours | 🔴 Rouge = erreurs
+
+🚀 ACTIONS IMMÉDIATES
+1. CLIQUEZ sur "🔄 Sync" en haut à droite
+2. ATTENDEZ que le bouton devienne vert (2-3 minutes)
+3. VÉRIFIEZ votre connexion (4G/5G ou WiFi)
+4. REDÉMARREZ l'application si nécessaire
+
+⚠️ SI LA SYNCHRO ÉCHOUE
+Étape 1: Cliquez "🔄 Sync" et observez
+Étape 2: Déconnectez-vous et reconnectez-vous
+Étape 3: Contactez le support avec:
+- 📱 Numéro de téléphone
+- 📊 Nombre de check-ins en attente
+- 📍 Lieu de synchronisation
+- ⏰ Date/heure
+- 📸 Capture d'écran
+
+📱 INSTRUCTIONS DÉTAILLÉES
+Mobile:
+1. Ouvrez CCRB
+2. Attendez 30 secondes
+3. Regardez en haut à droite
+4. Cliquez "🔄 Sync" si nécessaire
+5. Patientez jusqu'au vert
+
+Ordinateur:
+1. Ouvrez CCRB dans navigateur
+2. Attendre chargement complet
+3. Cliquer bouton synchronisation
+4. Actualiser (F5) si besoin
+
+🔧 DÉPANNAGE
+"Token expiré" → Déconnectez/reconnectez
+"GPS invalides" → Activez géolocalisation
+"Serveur inaccessible" → Vérifiez connexion
+
+📞 SUPPORT TECHNIQUE
+- Téléphone: [Numéro à insérer]
+- WhatsApp: [Numéro WhatsApp à insérer]
+- Email: [Email support à insérer]
+- Lundi-Vendredi: 8h-18h
+- Samedi: 9h-14h
+
+💡 CONSEILS
+Avant check-in: vérifiez connexion, GPS, batterie
+Pendant missions: ne fermez pas l'application
+Après missions: attendez confirmation verte
+
+🎯 POINTS CLÉS
+1. 🔄 Bouton Sync = votre ami
+2. 📱 Bonne connexion essentielle
+3. ⏰ Soyez patient (1-3 minutes)
+4. 📞 Contactez support après 3 tentatives
+5. 📊 Vérifiez statut régulièrement
+
+📋 CHECKLIST
+- [ ] Connexion active
+- [ ] App ouverte
+- [ ] Indicateur consulté
+- [ ] Sync cliqué si besoin
+- [ ] Confirmation verte obtenue
+- [ ] Support contacté si problème
+
+🔍 DIAGNOSTIC AVANCÉ
+Console (F12) → tapez: window.runSyncDiagnostic()
+Notez les erreurs et contactez support
+
+Messages d'erreur courants:
+- "Check-in sauvegardé hors ligne" → cliquez Sync
+- "Token expiré" → reconnectez-vous
+- "GPS invalides" → meilleur signal
+- "Serveur inaccessible" → réessayez plus tard
+
+Dernière mise à jour: Février 2026
