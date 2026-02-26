@@ -34,18 +34,25 @@ function buildLocation(checkin, user) {
   const geoFields = extractGeoFields(checkin.device_info);
   
   const locationParts = [];
+  const isLikelyCode = (value) => {
+    if (value == null) return false;
+    const s = String(value).trim();
+    if (!s) return false;
+    // Matches "5" or "5 35 433 2437" or other mostly-numeric codes
+    return /^[0-9\s]+$/.test(s);
+  };
   
   // Priorité: checkin.device_info > user
   if (geoFields.commune) locationParts.push(geoFields.commune);
-  else if (user?.commune) locationParts.push(user.commune);
+  else if (user?.commune && !isLikelyCode(user.commune)) locationParts.push(user.commune);
   
   if (geoFields.arrondissement) locationParts.push(`Arr. ${geoFields.arrondissement}`);
-  else if (user?.arrondissement) locationParts.push(`Arr. ${user.arrondissement}`);
+  else if (user?.arrondissement && !isLikelyCode(user.arrondissement)) locationParts.push(`Arr. ${user.arrondissement}`);
   
   if (geoFields.village) locationParts.push(`Village ${geoFields.village}`);
-  else if (user?.village) locationParts.push(`Village ${user.village}`);
+  else if (user?.village && !isLikelyCode(user.village)) locationParts.push(`Village ${user.village}`);
   
-  if (user?.departement) locationParts.push(user.departement);
+  if (user?.departement && !isLikelyCode(user.departement)) locationParts.push(user.departement);
   
   return locationParts.length > 0 ? locationParts.join(', ') : 'Non spécifiée';
 }

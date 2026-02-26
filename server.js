@@ -19,6 +19,7 @@ const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const jwt = require('jsonwebtoken');
 const { buildAgentMonthlyReport } = require('./utils/monthlyReport');
+const { buildLocation } = require('./utils/geo-compatibility');
 
 const app = express();
 const PORT = process.env.PORT || 3010;
@@ -499,6 +500,7 @@ app.get('/api/reports/validations', authenticateToken, async (req, res) => {
           user_id,
           lat,
           lon,
+          device_info,
           start_time,
           end_time,
           note,
@@ -627,12 +629,7 @@ app.get('/api/reports/validations', authenticateToken, async (req, res) => {
           user_id: checkin.user_id,
           agent: user.name || `${user.first_name || ''} ${user.last_name || ''}`.trim() || `Agent #${checkin.user_id}`,
           projet: user.project_name || 'Non spécifié',
-          localisation: [
-            user.departement,
-            user.commune,
-            user.arrondissement,
-            user.village
-          ].filter(Boolean).join(' / ') || 'Non spécifiée',
+          localisation: buildLocation(checkin, user),
           rayon_m: toleranceRadius,
           ref_lat: user.reference_lat,
           ref_lon: user.reference_lon,
@@ -1945,6 +1942,42 @@ app.get('/api/reports', authenticateToken, authenticateSupervisorOrAdmin, async 
       dataQuery = dataQuery.eq('agent_id', agent_id);
     }
 
+    // Appliquer le tri et la pagination
+    dataQuery = dataQuery
+      .order('created_at', { ascending: false })
+      .range(offset, offset + pageLimit - 1);
+
+    const { data: validations, error: validationsError } = await dataQuery;
+
+    console.log('📊 Validations trouvées:', validations?.length || 0);
+    console.log('📋 Erreur validations:', validationsError);
+
+    if (validationsError) {
+      console.error('❌ Erreur lors de la récupération des validations:', validationsError);
+      return res.status(500).json({ error: 'Erreur lors de la récupération des validations' });
+    }
+
+    if (!validations || validations.length === 0) {
+      console.log('⚠️ Aucune validation trouvée');
+      return res.json({
+        success: true,
+        data: [],
+        pagination: {
+          current_page: currentPage,
+          total_pages: 0,
+          total_items: 0,
+          items_per_page: pageLimit,
+          has_next_page: false,
+          has_prev_page: false,
+          next_page: null,
+          prev_page: null
+        }
+      });
+    }
+
+    // 2. Récupérer les informations des utilisateurs
+    const agentIds = [...new Set(validations.map(v => v.agent_id))];
+    console.log('👥 Agent IDs uniques:', agentIds);
 
     // Filtrer les agents selon le rôle de l'utilisateur connecté
     let filteredAgentIds = agentIds;
@@ -1954,10 +1987,44 @@ app.get('/api/reports', authenticateToken, authenticateSupervisorOrAdmin, async 
         .from('users')
         .select('id')
         .eq('supervisor_id', req.user.id)
+        .eq('role', 'agent') // Ne récupérer que les agents supervisés
+        .in('id', agentIds);
+
+      if (supervisedError) {
+        console.error('❌ Erreur lors de la récupération des agents supervisés:', supervisedError);
+        return res.status(500).json({ error: 'Erreur lors de la récupération des agents supervisés' });
+      }
+
+      filteredAgentIds = (supervisedAgents || []).map(a => a.id);
+      console.log(`🔍 Superviseur ${req.user.id}: ${filteredAgentIds.length} agents supervisés sur ${agentIds.length} agents`);
+    } else {
       // Pour les admins, filtrer pour ne garder que les agents et superviseurs (rôles 'agent' et 'superviseur')
       const { data: fieldUsers, error: fieldError } = await supabaseClient
         .from('users')
         .select('id')
+        .in('role', ['agent', 'superviseur'])
+        .in('id', agentIds);
+
+      if (fieldError) {
+        console.error('❌ Erreur lors de la récupération des agents/superviseurs:', fieldError);
+        return res.status(500).json({ error: 'Erreur lors de la récupération des agents/superviseurs' });
+      }
+
+      filteredAgentIds = (fieldUsers || []).map(a => a.id);
+      console.log(`🔍 Admin: ${filteredAgentIds.length} agents/superviseurs sur ${agentIds.length} utilisateurs`);
+    }
+
+    const { data: users, error: usersError } = await supabaseClient
+      .from('users')
+      .select('id, name, first_name, last_name, project_name, departement, commune, arrondissement, village, reference_lat, reference_lon, tolerance_radius_meters, role')
+      .in('id', filteredAgentIds);
+
+    console.log('👥 Utilisateurs trouvés:', users?.length || 0);
+    console.log('📋 Erreur utilisateurs:', usersError);
+
+    if (usersError) {
+      console.error('❌ Erreur lors de la récupération des utilisateurs:', usersError);
+      return res.status(500).json({ error: 'Erreur lors de la récupération des utilisateurs' });
     }
 
     const usersMap = new Map();

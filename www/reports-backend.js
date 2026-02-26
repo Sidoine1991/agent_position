@@ -366,6 +366,76 @@ window.exportReport = function() {
   URL.revokeObjectURL(url);
 };
 
+// Exporter uniquement le tableau de validations en HTML autonome
+window.exportReportHtml = function() {
+  try {
+    const table = document.getElementById('validations-table');
+    if (!table) {
+      alert('Tableau des validations introuvable.');
+      return;
+    }
+
+    const clonedTable = table.cloneNode(true);
+    // Supprimer les classes Bootstrap lourdes si nécessaire
+    clonedTable.className = 'validations-table';
+
+    const html = `
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Rapport validations présences</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 14px;
+      color: #111827;
+      background: #f9fafb;
+      padding: 24px;
+    }
+    h1 {
+      font-size: 20px;
+      margin-bottom: 16px;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      background: white;
+    }
+    th, td {
+      border: 1px solid #e5e7eb;
+      padding: 6px 8px;
+      text-align: left;
+      font-size: 13px;
+    }
+    th {
+      background: #f3f4f6;
+      font-weight: 600;
+    }
+    tr:nth-child(even) td {
+      background: #f9fafb;
+    }
+  </style>
+</head>
+<body>
+  <h1>✅ Résultats de validation des présences</h1>
+  ${clonedTable.outerHTML}
+</body>
+</html>`;
+
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `rapport_validations_${new Date().toISOString().slice(0, 10)}.html`;
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    console.error('Erreur export HTML validations:', e);
+    alert('Erreur lors de la génération du fichier HTML.');
+  }
+};
+
 window.printReport = () => window.print();
 
 // Fonction de déconnexion
@@ -780,6 +850,11 @@ document.addEventListener('DOMContentLoaded', async function() {
   const reloadBtn = document.getElementById('reload-validations');
   if (reloadBtn) {
     reloadBtn.addEventListener('click', window.loadValidations);
+  }
+
+  const exportHtmlBtn = document.getElementById('export-validations-html');
+  if (exportHtmlBtn && typeof window.exportReportHtml === 'function') {
+    exportHtmlBtn.addEventListener('click', window.exportReportHtml);
   }
   
   // Initialiser les champs de date

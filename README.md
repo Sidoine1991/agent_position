@@ -312,6 +312,14 @@ Si les emails ne sont pas reçus :
 
 ## 🆕 Dernières Mises à Jour
 
+### Février 2026
+- **Nouveaux rapports** avec statistiques détaillées
+- **Système de validation** des agents et superviseurs
+- **Analyse des taux** d'inscription par projet
+- **Génération automatique** de rapports HTML et PDF
+- **Amélioration des fonctionnalités** de reporting
+- **Optimisation des performances** globales
+
 ### Décembre 2024
 - **Nouveau module de suivi d'activité** avec tableau d'évaluation complet
 - **Système de messagerie interne** en temps réel
@@ -593,6 +601,11 @@ Pour toute question ou assistance :
 - **Téléphone** : +229 0196911346 / +229 0164052710
 - **LinkedIn** : [LinkedIn](https://linkedin.com/in/sidoine-yebadokpo)
 - **Organisation** : Conseil de Concertation des Riziculteurs du Bénin (CCRB)
+
+### Documentation et Support
+- **Support technique** : Disponible 7j/7 pour les urgences
+- **Documentation** : [Documentation en ligne](https://docs.ccrb.bj/presence)
+- **Portail d'assistance** : [Support CCRB](https://support.ccrb.bj)
 
 ## 🎉 Félicitations !
 
