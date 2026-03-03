@@ -514,11 +514,25 @@
             </div>
           </div>
           <div class="card-body p-0">
-            <div class="mb-2 small text-muted p-3" data-translate="planning.month.info">Vue mensuelle des activités.
-              Double-cliquez pour éditer l'activité.</div>
-            <div id="month-gantt" class="gantt border rounded" style="max-height:60vh; height: 400px; overflow:auto">
+            <div class="mb-2 small text-muted p-3" data-translate="planning.month.info">Vue mensuelle en tableau. Éditez les heures par jour puis validez.</div>
+            <div class="table-responsive">
+              <table id="monthly-planning-table" class="table table-bordered">
+                <thead class="table-light">
+                  <tr>
+                    <th class="text-center" style="width: 60px;">Jour</th>
+                    <th class="text-center" style="width: 100px;">Date</th>
+                    <th class="text-center" style="width: 150px;">Début prévu</th>
+                    <th class="text-center" style="width: 150px;">Fin prévu</th>
+                    <th class="text-center">Activité</th>
+                    <th class="text-center" style="width: 120px;">Statut</th>
+                    <th class="text-center" style="width: 100px;">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="monthly-planning-body">
+                  <!-- Les lignes seront générées dynamiquement -->
+                </tbody>
+              </table>
             </div>
-            <small id="month-summary" class="text-muted p-3 d-block"></small>
           </div>
         </div>
       </div>

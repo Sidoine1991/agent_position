@@ -427,6 +427,12 @@
    * @param {string} hourStr
    * @returns {number}
    */
+  const hoursToMinutes = (hourStr) => {
+    if (!hourStr || typeof hourStr !== 'string') return 0;
+    const [hours, minutes] = hourStr.split(':').map(Number);
+    if (isNaN(hours) || isNaN(minutes)) return 0;
+    return hours * 60 + minutes;
+  };
   /**
    * Vérifie s'il y a des activités en attente de synchronisation pour une date donnée
    * @param {string} date - Date au format YYYY-MM-DD
@@ -543,6 +549,7 @@
     ganttElement.querySelectorAll('button[data-date]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const date = btn.getAttribute('data-date');
+        const isMonthView = btn.getAttribute('data-month-view') === 'true';
         const today = toISODate(new Date());
 
         // Vérifier si la date est dans le passé
@@ -552,11 +559,12 @@
         }
 
         // Préparer les données de planification
+        const prefix = isMonthView ? 'month-' : '';
         const planningData = {
           date,
-          planned_start_time: $(`gs-${date}`).value || null,
-          planned_end_time: $(`ge-${date}`).value || null,
-          description_activite: $(`desc-${date}`).value || null,
+          planned_start_time: $(`${prefix}gs-${date}`).value || null,
+          planned_end_time: $(`${prefix}ge-${date}`).value || null,
+          description_activite: $(`${prefix}desc-${date}`).value || null,
           project_name: state.selectedProjectFilter || null,
           user_id: state.selectedAgentId ? parseInt(state.selectedAgentId, 10) : null,
           resultat_journee: 'en_cours'
@@ -586,7 +594,13 @@
           console.log('🔄 Rechargement des données après sauvegarde...');
 
           // Recharger uniquement les données nécessaires (éviter la cascade)
-          await loadWeek($('week-start')?.value || toISODate(new Date()));
+          if (isMonthView) {
+            // Pour la vue mensuelle, recharger le mois
+            await loadMonth($('month')?.value || toISODate(new Date()).slice(0, 7));
+          } else {
+            // Pour la vue hebdomadaire, recharger la semaine
+            await loadWeek($('week-start')?.value || toISODate(new Date()));
+          }
 
           // Programmer le rechargement du mois avec un délai plus long pour éviter les conflits
           scheduleMonthRefresh(500);
@@ -2701,125 +2715,178 @@
   };
 
   /**
-   * Charge la planification pour un mois.
+   * Charge les données du mois et affiche la vue mensuelle en tableau
    * @param {string} monthStr
    */
-  const loadMonth = async (monthStr) => {
+  const loadMonth = async (monthValue = null) => {
     try {
-      const base = monthStr ? new Date(monthStr + '-01T12:00:00Z') : new Date();
-      if ($('month')) {
-        $('month').value = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}`;
-      }
-      const year = base.getFullYear();
-      const month = base.getMonth();
-      const from = `${year}-${String(month + 1).padStart(2, '0')}-01`;
-      const to = `${year}-${String(month + 1).padStart(2, '0')}-${daysInMonth(year, month)}`;
+      console.log('📅 Chargement de la vue mensuelle...');
 
+      // Déterminer le mois à charger
+      let targetMonth;
+      if (monthValue) {
+        targetMonth = new Date(monthValue + '-01');
+      } else {
+        targetMonth = new Date();
+      }
+
+      const year = targetMonth.getFullYear();
+      const month = targetMonth.getMonth();
+
+      // Calculer les dates du mois
+      const firstDay = new Date(year, month, 1);
+      const lastDay = new Date(year, month + 1, 0);
+      const monthStart = toISODate(firstDay);
+      const monthEnd = toISODate(lastDay);
+
+      console.log(`Chargement du mois: ${monthStart} à ${monthEnd}`);
+
+      // Afficher le chargement
+      const tableBody = $('monthly-planning-body');
+      if (!tableBody) {
+        console.error('❌ Corps du tableau mensuel non trouvé');
+        return;
+      }
+
+      tableBody.innerHTML = `
+        <tr>
+          <td colspan="7" class="text-center py-4">
+            <div class="spinner-border text-primary" role="status">
+              <span class="visually-hidden">Chargement...</span>
+            </div>
+            <p class="mt-2 text-muted">Chargement des données mensuelles...</p>
+          </td>
+        </tr>`;
+
+      // Charger les données depuis l'API
       const headers = await authHeaders();
-      const gantt = $('month-gantt');
-      if (gantt) gantt.innerHTML = '<div class="text-muted">Chargement...</div>';
-
-      const planificationsUrl = new URL(`${API_BASE}/planifications`, window.location.origin);
-      planificationsUrl.searchParams.append('from', from);
-      planificationsUrl.searchParams.append('to', to);
-
-      // Appliquer tous les filtres
-      if (state.selectedProjectFilter) {
-        planificationsUrl.searchParams.append('project_name', state.selectedProjectFilter);
-        console.log(`Filtre projet (mois): ${state.selectedProjectFilter}`);
-      }
-      if (state.selectedAgentId) {
-        planificationsUrl.searchParams.append('agent_id', state.selectedAgentId);
-        console.log(`Filtre agent (mois): ${state.selectedAgentId}`);
-      }
-      // Note: Le filtre superviseur sera appliqué côté client
-      if (state.selectedSupervisorId) {
-        console.log(`Filtre superviseur (mois) à appliquer côté client: ${state.selectedSupervisorId}`);
-      }
-      // Mapper departement/commune ID -> nom pour l'API backend
-      if (state.selectedDepartmentId) {
-        const dept = (geoData.departements || []).find(d => String(d.id) === String(state.selectedDepartmentId));
-        if (dept && dept.name) planificationsUrl.searchParams.append('departement', dept.name);
-      }
-      if (state.selectedCommuneId) {
-        const communesForDept = (geoData.communes || {})[String(state.selectedDepartmentId)] || state.communes || [];
-        const com = communesForDept.find(c => String(c.id) === String(state.selectedCommuneId));
-        if (com && com.name) planificationsUrl.searchParams.append('commune', com.name);
-      }
-      if (state.selectedStatus) {
-        planificationsUrl.searchParams.append('resultat_journee', state.selectedStatus);
-      }
-
-      const plansRes = await fetch(planificationsUrl.toString(), { headers, credentials: 'include' });
-
-      if (!plansRes.ok) throw new Error('Erreur API lors du chargement du mois');
-
-      const plansData = await plansRes.json();
-      let plans = extractArrayFromResponse(plansData, ['planifications']);
-      // Appliquer les filtres côté client
-      plans = applyClientSideFilters(plans);
-      console.log(`${plans.length} planifications après filtrage côté client (vue mois)`);
-      hideAuthBanner();
-
-      const weekAgg = new Map();
-      plans.forEach(p => {
-        const d = new Date(p.date + 'T12:00:00Z');
-        const key = toISODate(startOfWeek(d));
-        if (!weekAgg.has(key)) weekAgg.set(key, { minutes: 0, daysSet: new Set(), activities: [] });
-        const bucket = weekAgg.get(key);
-        const startMin = hoursToMinutes(p.planned_start_time);
-        const endMin = hoursToMinutes(p.planned_end_time);
-        if (endMin > startMin) bucket.minutes += (endMin - startMin);
-        bucket.daysSet.add(p.date.slice(0, 10));
-        if (p.description_activite) bucket.activities.push(p.description_activite);
+      const params = new URLSearchParams({
+        startDate: monthStart,
+        endDate: monthEnd
       });
 
-      const weeks = [];
-      let cursor = new Date(`${from}T12:00:00Z`);
-      while (cursor.getMonth() === month) {
-        const ws = startOfWeek(cursor);
-        const we = addDays(ws, 6);
-        const wsIso = toISODate(ws);
-        const agg = weekAgg.get(wsIso) || { minutes: 0, daysSet: new Set(), activities: [] };
-        weeks.push({
-          from: wsIso,
-          to: toISODate(we),
-          daysPlanned: agg.daysSet.size,
-          hours: Math.floor(agg.minutes / 60),
-          minutes: agg.minutes % 60,
-          activities: agg.activities
-        });
-        cursor = addDays(we, 1);
+      // Ajouter les filtres actifs
+      if (state.selectedAgentId) params.append('agentId', state.selectedAgentId);
+      if (state.selectedSupervisorId) params.append('supervisorId', state.selectedSupervisorId);
+      if (state.selectedProjectFilter) params.append('projectId', state.selectedProjectFilter);
+
+      const response = await fetch(`${API_BASE}/planifications?${params.toString()}`, { headers });
+
+      if (!response.ok) {
+        throw new Error(`Erreur HTTP ${response.status}: ${response.statusText}`);
       }
 
-      const table = document.createElement('table');
-      table.className = 'table table-striped table-sm';
-      table.innerHTML = `
-        <thead><tr><th>Semaine</th><th>Période</th><th>Jours planifiés</th><th>Heures</th><th>Actions</th></tr></thead>
-        <tbody>
-          ${weeks.map((w, i) => `
-            <tr>
-              <td>Sem. ${i + 1}</td>
-              <td>${formatDate(w.from, 'dd/MM')} - ${formatDate(w.to, 'dd/MM')}</td>
-              <td>${w.daysPlanned}</td>
-              <td>${w.hours}h${String(w.minutes).padStart(2, '0')}</td>
-              <td><button class="btn btn-sm btn-outline-primary" onclick="loadWeek('${w.from}')">Voir</button></td>
+      const data = await response.json();
+      const plans = extractArrayFromResponse(data, ['planifications']);
+
+      console.log(`${plans.length} planifications chargées pour le mois`);
+
+      // Organiser les données par jour
+      const daysData = {};
+      for (let i = 1; i <= lastDay.getDate(); i++) {
+        const date = new Date(year, month, i);
+        const dateStr = toISODate(date);
+        const dayOfWeek = date.getDay();
+
+        // Ignorer les week-ends (samedi=6, dimanche=0)
+        if (dayOfWeek === 0 || dayOfWeek === 6) continue;
+
+        daysData[dateStr] = {
+          date: date,
+          dateStr: dateStr,
+          day: i,
+          plans: []
+        };
+      }
+
+      // Associer les planifications aux jours
+      plans.forEach(plan => {
+        if (plan.date && daysData[plan.date]) {
+          daysData[plan.date].plans.push(plan);
+        }
+      });
+
+      // Générer le tableau
+      const rows = Object.values(daysData)
+        .sort((a, b) => a.date - b.date)
+        .map(dayData => {
+          const dayOfWeek = dayData.date.getDay();
+          const dayNames = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
+          const dayName = dayNames[dayOfWeek];
+
+          // Pour chaque jour, afficher la première planification ou permettre d'en ajouter
+          const plan = dayData.plans[0] || null;
+
+          return `
+            <tr data-date="${dayData.dateStr}">
+              <td class="text-center fw-bold">${dayData.day}</td>
+              <td class="text-center">${dayName} ${dayData.day}</td>
+              <td>
+                <input type="time" class="form-control form-control-sm planned-start"
+                       value="${plan?.planned_start_time || ''}"
+                       data-date="${dayData.dateStr}">
+              </td>
+              <td>
+                <input type="time" class="form-control form-control-sm planned-end"
+                       value="${plan?.planned_end_time || ''}"
+                       data-date="${dayData.dateStr}">
+              </td>
+              <td>
+                <input type="text" class="form-control form-control-sm activity-description"
+                       placeholder="Description de l'activité"
+                       value="${plan?.description_activite || ''}"
+                       data-date="${dayData.dateStr}">
+              </td>
+              <td class="text-center">
+                <span class="badge ${getStatusBadgeClass(plan?.status || 'planned')}">
+                  ${getStatusText(plan?.status || 'planned')}
+                </span>
+              </td>
+              <td class="text-center">
+                <button class="btn btn-sm btn-outline-primary save-day-btn"
+                        data-date="${dayData.dateStr}"
+                        ${!plan ? 'style="display:none;"' : ''}>
+                  <i class="bi bi-check"></i> Sauver
+                </button>
+                ${plan ? `
+                  <button class="btn btn-sm btn-outline-danger ms-1 delete-day-btn"
+                          data-date="${dayData.dateStr}">
+                    <i class="bi bi-trash"></i>
+                  </button>
+                ` : ''}
+              </td>
             </tr>
-          `).join('')}
-        </tbody>`;
+          `;
+        });
 
-      if (gantt) {
-        gantt.innerHTML = '';
-        gantt.appendChild(table);
-      }
+      tableBody.innerHTML = rows.join('');
 
-      const totalMinutes = weeks.reduce((acc, w) => acc + (w.hours * 60 + w.minutes), 0);
-      if ($('month-summary')) {
-        $('month-summary').textContent = `Total: ${Math.floor(totalMinutes / 60)}h${String(totalMinutes % 60).padStart(2, '0')}`;
-      }
+      // Ajouter les écouteurs d'événements pour l'édition
+      setupMonthlyTableEvents();
+
+      // Mettre à jour l'affichage du mois dans l'interface
+      updateMonthDisplay(targetMonth);
+
+      console.log('✅ Vue mensuelle chargée avec succès');
+
     } catch (error) {
-      console.error('Erreur chargement mois:', error);
-      if ($('month-gantt')) $('month-gantt').innerHTML = '<div class="alert alert-danger">Erreur chargement.</div>';
+      console.error('❌ Erreur lors du chargement de la vue mensuelle:', error);
+
+      const tableBody = $('monthly-planning-body');
+      if (tableBody) {
+        tableBody.innerHTML = `
+          <tr>
+            <td colspan="7" class="text-center text-danger py-4">
+              <i class="bi bi-exclamation-triangle-fill me-2"></i>
+              Erreur lors du chargement des données mensuelles
+              <div class="mt-2">
+                <button class="btn btn-sm btn-outline-primary" onclick="loadMonth()">
+                  <i class="bi bi-arrow-clockwise me-1"></i> Réessayer
+                </button>
+              </div>
+            </td>
+          </tr>`;
+      }
     }
   };
 
@@ -3632,31 +3699,250 @@
   };
 
   /**
-   * Initialise l'application au chargement de la page.
+   * Configure les écouteurs d'événements pour le tableau mensuel
    */
-  const init = async () => {
-    console.log('🚀 Initialisation de l\'application Planning...');
+  const setupMonthlyTableEvents = () => {
+    // Écouteurs pour les champs d'heure de début
+    document.querySelectorAll('.planned-start').forEach(input => {
+      input.addEventListener('change', handleTimeInputChange);
+    });
 
-    // Vérifier l'authentification
-    const token = findToken();
-    if (!token) {
-      console.log('❌ Aucun token trouvé, affichage de la bannière d\'authentification');
-      showAuthBanner();
+    // Écouteurs pour les champs d'heure de fin
+    document.querySelectorAll('.planned-end').forEach(input => {
+      input.addEventListener('change', handleTimeInputChange);
+    });
 
-      // Essayer de démarrer si le token apparaît plus tard (ex: connexion dans un autre onglet)
-      window.addEventListener('storage', (e) => {
-        if (e.key && DEFAULT_TOKEN_CANDIDATES.includes(e.key) && e.newValue) {
-          console.log('🔄 Token détecté dans le storage, relance de l\'initialisation');
-          hideAuthBanner();
-          init(); // Relancer l'initialisation si un token est détecté
-        }
-      });
+    // Écouteurs pour les descriptions d'activité
+    document.querySelectorAll('.activity-description').forEach(input => {
+      input.addEventListener('input', handleActivityInputChange);
+    });
+
+    // Écouteurs pour les boutons de sauvegarde
+    document.querySelectorAll('.save-day-btn').forEach(btn => {
+      btn.addEventListener('click', handleSaveDay);
+    });
+
+    // Écouteurs pour les boutons de suppression
+    document.querySelectorAll('.delete-day-btn').forEach(btn => {
+      btn.addEventListener('click', handleDeleteDay);
+    });
+  };
+
+  /**
+   * Gère les changements dans les champs d'heure
+   */
+  const handleTimeInputChange = (event) => {
+    const input = event.target;
+    const date = input.dataset.date;
+    const row = input.closest('tr');
+
+    // Vérifier si les deux champs sont remplis
+    const startInput = row.querySelector('.planned-start');
+    const endInput = row.querySelector('.planned-end');
+    const saveBtn = row.querySelector('.save-day-btn');
+
+    if (startInput.value && endInput.value) {
+      // Afficher le bouton de sauvegarde
+      if (saveBtn) saveBtn.style.display = 'inline-block';
+    } else {
+      // Cacher le bouton de sauvegarde si les champs sont vides
+      if (saveBtn) saveBtn.style.display = 'none';
+    }
+  };
+
+  /**
+   * Gère les changements dans les descriptions d'activité
+   */
+  const handleActivityInputChange = (event) => {
+    const input = event.target;
+    const date = input.dataset.date;
+    const row = input.closest('tr');
+    const saveBtn = row.querySelector('.save-day-btn');
+
+    // Afficher le bouton de sauvegarde si la description n'est pas vide
+    if (saveBtn && input.value.trim()) {
+      saveBtn.style.display = 'inline-block';
+    }
+  };
+
+  /**
+   * Sauvegarde les données d'un jour
+   */
+  const handleSaveDay = async (event) => {
+    const btn = event.target.closest('button');
+    const date = btn.dataset.date;
+    const row = btn.closest('tr');
+
+    const startInput = row.querySelector('.planned-start');
+    const endInput = row.querySelector('.planned-end');
+    const activityInput = row.querySelector('.activity-description');
+
+    const startTime = startInput.value;
+    const endTime = endInput.value;
+    const activity = activityInput.value.trim();
+
+    // Validation
+    if (!startTime || !endTime) {
+      showToast('Veuillez saisir les heures de début et de fin', 'warning');
       return;
     }
 
-    console.log('✅ Token trouvé, démarrage de l\'initialisation');
-    // Cacher la bannière d'authentification si l'utilisateur est connecté
-    hideAuthBanner();
+    if (!activity) {
+      showToast('Veuillez saisir une description d\'activité', 'warning');
+      return;
+    }
+
+    // Désactiver le bouton pendant la sauvegarde
+    const originalText = btn.innerHTML;
+    btn.innerHTML = '<i class="bi bi-hourglass-split"></i> Sauvegarde...';
+    btn.disabled = true;
+
+    try {
+      const planningData = {
+        user_id: state.selectedAgentId || localStorage.getItem('userId'),
+        date: date,
+        planned_start_time: startTime,
+        planned_end_time: endTime,
+        description_activite: activity,
+        resultat_journee: 'en_cours',
+        project_name: state.selectedProjectFilter || 'PARSAD'
+      };
+
+      console.log('Sauvegarde des données du jour:', planningData);
+
+      // Sauvegarder via l'API
+      const result = await savePlanning(planningData, btn);
+
+      // Mettre à jour l'affichage
+      const statusBadge = row.querySelector('.badge');
+      if (statusBadge) {
+        statusBadge.className = `badge ${getStatusBadgeClass('planned')}`;
+        statusBadge.textContent = getStatusText('planned');
+      }
+
+      // Afficher le bouton de suppression
+      const deleteBtn = row.querySelector('.delete-day-btn');
+      if (!deleteBtn) {
+        const actionCell = row.querySelector('td:last-child');
+        actionCell.innerHTML += `
+          <button class="btn btn-sm btn-outline-danger ms-1 delete-day-btn"
+                  data-date="${date}">
+            <i class="bi bi-trash"></i>
+          </button>
+        `;
+        // Ajouter l'écouteur d'événement
+        actionCell.querySelector('.delete-day-btn').addEventListener('click', handleDeleteDay);
+      }
+
+      showToast('Planification sauvegardée avec succès', 'success');
+
+      // Recharger les données hebdomadaires pour mettre à jour le récapitulatif
+      loadWeeklySummary();
+
+    } catch (error) {
+      console.error('Erreur lors de la sauvegarde:', error);
+      showToast('Erreur lors de la sauvegarde: ' + error.message, 'error');
+    } finally {
+      // Réactiver le bouton
+      btn.innerHTML = originalText;
+      btn.disabled = false;
+    }
+  };
+
+  /**
+   * Supprime la planification d'un jour
+   */
+  const handleDeleteDay = async (event) => {
+    const btn = event.target.closest('button');
+    const date = btn.dataset.date;
+
+    if (!confirm(`Êtes-vous sûr de vouloir supprimer la planification du ${new Date(date).toLocaleDateString('fr-FR')} ?`)) {
+      return;
+    }
+
+    // Désactiver le bouton pendant la suppression
+    const originalText = btn.innerHTML;
+    btn.innerHTML = '<i class="bi bi-hourglass-split"></i> Suppression...';
+    btn.disabled = true;
+
+    try {
+      const headers = await authHeaders();
+      const response = await fetch(`${API_BASE}/planifications?date=${date}&user_id=${state.selectedAgentId || localStorage.getItem('userId')}`, {
+        method: 'DELETE',
+        headers
+      });
+
+      if (!response.ok) {
+        throw new Error(`Erreur HTTP ${response.status}`);
+      }
+
+      // Recharger la vue mensuelle
+      loadMonth();
+
+      // Recharger le récapitulatif hebdomadaire
+      loadWeeklySummary();
+
+      showToast('Planification supprimée avec succès', 'success');
+
+    } catch (error) {
+      console.error('Erreur lors de la suppression:', error);
+      showToast('Erreur lors de la suppression: ' + error.message, 'error');
+    } finally {
+      // Réactiver le bouton
+      btn.innerHTML = originalText;
+      btn.disabled = false;
+    }
+  };
+
+  /**
+   * Met à jour l'affichage du mois dans l'interface
+   */
+  const updateMonthDisplay = (date) => {
+    const monthNames = [
+      'Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin',
+      'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'
+    ];
+
+    const monthName = monthNames[date.getMonth()];
+    const year = date.getFullYear();
+
+    // Mettre à jour le titre si nécessaire
+    const header = $('month-view-tab');
+    if (header) {
+      header.textContent = `Vue Mensuelle - ${monthName} ${year}`;
+    }
+  };
+
+  /**
+   * Retourne la classe CSS pour le badge de statut
+   */
+  const getStatusBadgeClass = (status) => {
+    switch (status) {
+      case 'completed': return 'bg-success';
+      case 'in_progress': return 'bg-warning text-dark';
+      case 'cancelled': return 'bg-danger';
+      case 'validated': return 'bg-primary';
+      default: return 'bg-secondary';
+    }
+  };
+
+  /**
+   * Retourne le texte pour le statut
+   */
+  const getStatusText = (status) => {
+    switch (status) {
+      case 'completed': return 'Terminé';
+      case 'in_progress': return 'En cours';
+      case 'cancelled': return 'Annulé';
+      case 'validated': return 'Validé';
+      default: return 'Planifié';
+    }
+  };
+
+  /**
+   * Initialise l'application au chargement de la page.
+   */
+  const init = async () => {
 
     try {
       console.log('📋 Étape 1: Chargement des informations utilisateur...');
@@ -3711,6 +3997,7 @@
       // Charger les données initiales du planning
       loadWeek();
       loadWeeklySummary();
+      loadMonth();
 
       console.log('📋 Étape 7: Réinitialisation du formulaire...');
       // Réinitialiser le formulaire
