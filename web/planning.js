@@ -2636,8 +2636,8 @@
           plansByDateKeys: Array.from(plansByDate.keys())
         });
 
-        const startMin = hoursToX(plan?.planned_start_time);
-        const endMin = hoursToX(plan?.planned_end_time);
+        const startMin = hoursToMinutes(plan?.planned_start_time);
+        const endMin = hoursToMinutes(plan?.planned_end_time);
         const planned = Boolean(plan && (plan.planned_start_time || plan.planned_end_time));
         const duration = (endMin > startMin) ? (endMin - startMin) : 0;
 
@@ -2767,8 +2767,8 @@
         const key = toISODate(startOfWeek(d));
         if (!weekAgg.has(key)) weekAgg.set(key, { minutes: 0, daysSet: new Set(), activities: [] });
         const bucket = weekAgg.get(key);
-        const startMin = hoursToX(p.planned_start_time);
-        const endMin = hoursToX(p.planned_end_time);
+        const startMin = hoursToMinutes(p.planned_start_time);
+        const endMin = hoursToMinutes(p.planned_end_time);
         if (endMin > startMin) bucket.minutes += (endMin - startMin);
         bucket.daysSet.add(p.date.slice(0, 10));
         if (p.description_activite) bucket.activities.push(p.description_activite);
