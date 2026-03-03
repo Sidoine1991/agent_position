@@ -98,7 +98,7 @@ class CircularNav extends HTMLElement {
         roles: ['ADMIN', 'SUPERADMIN']
       },
       { 
-        href: '/admin/dashboard.html', 
+        href: '/admin.html', 
         icon: '👑', 
         label: 'Super Admin',
         roles: ['SUPERADMIN']
@@ -187,6 +187,7 @@ class CircularNav extends HTMLElement {
     const pendingCount = await this.getPendingSyncCount();
     
     this.innerHTML = `
+      <style>
         .nav-container {
           display: flex;
           align-items: center;
