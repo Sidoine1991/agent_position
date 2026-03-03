@@ -427,10 +427,21 @@
    * @param {string} hourStr
    * @returns {number}
    */
-  const hoursToMinutes = (hourStr) => {
-    if (!hourStr) return 0;
-    const [h, m] = String(hourStr).split(':').map(Number);
-    return (h || 0) * 60 + (m || 0);
+  /**
+   * Vérifie s'il y a des activités en attente de synchronisation pour une date donnée
+   * @param {string} date - Date au format YYYY-MM-DD
+   * @returns {Promise<boolean>} - True si des activités sont en attente
+   */
+  const hasPendingActivitiesForDate = async (date) => {
+    if (!window.offlineManager) return false;
+    
+    try {
+      const pendingActivities = await window.offlineManager.getOfflineData('activities', { synced: false });
+      return pendingActivities.some(activity => activity.date === date);
+    } catch (error) {
+      console.error('Erreur lors de la vérification des activités en attente:', error);
+      return false;
+    }
   };
 
   /**
@@ -2608,8 +2619,8 @@
       gantt.appendChild(header);
 
       let weeklyMinutes = 0;
-      weekDays.forEach((d) => {
-        if (!d || isNaN(d.getTime())) return;
+      for (const d of weekDays) {
+        if (!d || isNaN(d.getTime())) continue;
 
         const iso = toISODate(d);
         const plan = plansByDate.get(iso);
@@ -2630,6 +2641,9 @@
         const planned = Boolean(plan && (plan.planned_start_time || plan.planned_end_time));
         const duration = (endMin > startMin) ? (endMin - startMin) : 0;
 
+        // Check for pending activities on this date
+        const hasPendingActivities = await hasPendingActivitiesForDate(iso);
+
         // Debug spécifique pour les heures
         if (plan) {
           console.log(`⏰ DEBUG Heures pour ${iso}:`, {
@@ -2638,7 +2652,8 @@
             startMin: startMin,
             endMin: endMin,
             duration: duration,
-            planned: planned
+            planned: planned,
+            hasPendingActivities: hasPendingActivities
           });
         }
         weeklyMinutes += duration;
@@ -2659,7 +2674,7 @@
           </div>
           <div class="flex-grow-1 position-relative" style="height:34px">
             <div class="position-absolute bg-light w-100 h-100" style="opacity:.6"></div>
-            ${planned && duration > 0 ? `<div class="position-absolute bg-primary" style="left:${startMin}px;width:${duration}px;height:26px;border-radius:6px;opacity:.85"></div>` : ''}
+            ${planned && duration > 0 ? `<div class="position-absolute ${hasPendingActivities ? 'bg-warning' : 'bg-primary'}" style="left:${startMin}px;width:${duration}px;height:26px;border-radius:6px;opacity:.85" title="${hasPendingActivities ? 'Activités en attente de synchronisation' : 'Activités synchronisées'}"></div>` : ''}
             <div class="position-absolute d-flex gap-2" style="left:4px;top:4px">
               <input type="time" class="form-control form-control-sm" id="gs-${iso}" value="${plan?.planned_start_time || ''}" style="width:110px" ${isPast ? 'disabled' : ''}>
               <input type="time" class="form-control form-control-sm" id="ge-${iso}" value="${plan?.planned_end_time || ''}" style="width:110px" ${isPast ? 'disabled' : ''}>
@@ -2668,7 +2683,7 @@
             </div>
           </div>`;
         gantt.appendChild(row);
-      });
+      }
 
       if ($('week-summary')) {
         $('week-summary').textContent = `Total planifié: ${Math.floor(weeklyMinutes / 60)}h${String(weeklyMinutes % 60).padStart(2, '0')}`;

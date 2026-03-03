@@ -2478,7 +2478,21 @@
           row.classList.add('activity-row-saved');
           showSuccessMessage('Activité créée avec succès');
         } else {
-          throw new Error('Erreur lors de la création');
+          // Si l'API échoue, sauvegarder en offline
+          if (window.offlineManager) {
+            await window.offlineManager.saveActivityOffline({
+              ...activityData,
+              project_name: activityData.project_name || projects[0]?.name || 'Projet non spécifié',
+              user_id: currentUserId,
+              date: activityData.date
+            });
+            activity.isNew = false;
+            row.classList.remove('activity-row-new');
+            row.classList.add('activity-row-saved');
+            showSuccessMessage('Activité sauvegardée localement (hors-ligne)');
+          } else {
+            throw new Error('Erreur lors de la création');
+          }
         }
       } else {
         // Mettre à jour une activité existante
@@ -3306,6 +3320,7 @@
           if (unsyncedPresence.length > 0) syncSummary.push(`${unsyncedPresence.length} présence(s)`);
           if (unsyncedMissions.length > 0) syncSummary.push(`${unsyncedMissions.length} mission(s)`);
           if (unsyncedCheckins.length > 0) syncSummary.push(`${unsyncedCheckins.length} checkin(s)`);
+          if (unsyncedActivities.length > 0) syncSummary.push(`${unsyncedActivities.length} activité(s)`);
 
           showSuccessMessage(`Synchronisation réussie ! ${syncSummary.join(', ')} envoyée(s) vers Supabase.`);
 
@@ -3379,8 +3394,9 @@
       const unsyncedPresence = await window.offlineManager.getOfflineData('presence', { synced: false });
       const unsyncedMissions = await window.offlineManager.getOfflineData('missions', { synced: false });
       const unsyncedCheckins = await window.offlineManager.getOfflineData('checkins', { synced: false });
+      const unsyncedActivities = await window.offlineManager.getOfflineData('activities', { synced: false });
 
-      const totalUnsynced = unsyncedPresence.length + unsyncedMissions.length + unsyncedCheckins.length;
+      const totalUnsynced = unsyncedPresence.length + unsyncedMissions.length + unsyncedCheckins.length + unsyncedActivities.length;
 
       if (totalUnsynced > 0) {
         // Afficher le nombre d'éléments en attente
@@ -3391,7 +3407,8 @@
         console.log(`📊 ${totalUnsynced} éléments en attente de synchronisation:`, {
           presence: unsyncedPresence.length,
           missions: unsyncedMissions.length,
-          checkins: unsyncedCheckins.length
+          checkins: unsyncedCheckins.length,
+          activities: unsyncedActivities.length
         });
       } else {
         // Bouton normal

@@ -2256,6 +2256,9 @@ function renderCalendar() {
     const dayElement = createDayElement(day, true);
     calendarGrid.appendChild(dayElement);
   }
+
+  // Marquer les jours avec des synch en attente
+  markCalendarPendingDays();
 }
 
 function createDayElement(day, isOtherMonth) {

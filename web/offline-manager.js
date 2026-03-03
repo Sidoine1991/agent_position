@@ -67,6 +67,14 @@ if (typeof OfflineManager === 'undefined') {
             checkinsStore.createIndex('synced', 'synced', { unique: false });
           }
 
+          // Store pour les activités
+          if (!db.objectStoreNames.contains('activities')) {
+            const activitiesStore = db.createObjectStore('activities', { keyPath: 'id', autoIncrement: true });
+            activitiesStore.createIndex('user_id', 'user_id', { unique: false });
+            activitiesStore.createIndex('date', 'date', { unique: false });
+            activitiesStore.createIndex('synced', 'synced', { unique: false });
+          }
+
           // Store pour les actions en attente
           if (!db.objectStoreNames.contains('syncQueue')) {
             const syncStore = db.createObjectStore('syncQueue', { keyPath: 'id', autoIncrement: true });
@@ -212,7 +220,7 @@ if (typeof OfflineManager === 'undefined') {
     }
 
     async syncOfflineData() {
-      const stores = ['presence', 'missions', 'checkins'];
+      const stores = ['presence', 'missions', 'checkins', 'activities'];
 
       for (const storeName of stores) {
         const unsyncedData = await this.getOfflineData(storeName, { synced: false });
@@ -252,7 +260,8 @@ if (typeof OfflineManager === 'undefined') {
       const endpoints = {
         'presence': '/api/presence',
         'missions': '/api/missions',
-        'checkins': '/api/checkins'
+        'checkins': '/api/checkins',
+        'activities': '/api/planifications'
       };
       return endpoints[storeName] || '/api/data';
     }
@@ -370,6 +379,10 @@ if (typeof OfflineManager === 'undefined') {
       return this.saveOfflineData('checkins', checkinData);
     }
 
+    async saveActivityOffline(activityData) {
+      return this.saveOfflineData('activities', activityData);
+    }
+
     async getOfflinePresence(userId) {
       return this.getOfflineData('presence', { user_id: userId });
     }
@@ -380,6 +393,10 @@ if (typeof OfflineManager === 'undefined') {
 
     async getOfflineCheckins(userId) {
       return this.getOfflineData('checkins', { user_id: userId });
+    }
+
+    async getOfflineActivities(userId) {
+      return this.getOfflineData('activities', { user_id: userId });
     }
   }
 

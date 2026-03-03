@@ -163,12 +163,30 @@ class CircularNav extends HTMLElement {
     }
   }
 
+  async getPendingSyncCount() {
+    try {
+      if (!window.offlineManager) return 0;
+      
+      const unsyncedPresence = await window.offlineManager.getOfflineData('presence', { synced: false });
+      const unsyncedMissions = await window.offlineManager.getOfflineData('missions', { synced: false });
+      const unsyncedCheckins = await window.offlineManager.getOfflineData('checkins', { synced: false });
+      const unsyncedActivities = await window.offlineManager.getOfflineData('activities', { synced: false });
+      
+      return unsyncedPresence.length + unsyncedMissions.length + unsyncedCheckins.length + unsyncedActivities.length;
+    } catch (error) {
+      console.error('Erreur lors de la récupération du compteur de synchronisation:', error);
+      return 0;
+    }
+  }
+
   async render() {
     const userRole = await this.getUserRole();
     const navItems = this.getNavigationItems();
     
+    // Get pending sync count
+    const pendingCount = await this.getPendingSyncCount();
+    
     this.innerHTML = `
-      <style>
         .nav-container {
           display: flex;
           align-items: center;
@@ -345,6 +363,7 @@ class CircularNav extends HTMLElement {
           `).join('')}
         </nav>
         <div class="navbar-user" style="margin-left: auto; display: flex; align-items: center; gap: 12px;">
+          ${pendingCount > 0 ? `<span class="badge bg-warning text-dark" title="${pendingCount} élément(s) en attente de synchronisation" style="font-size: 0.8em; padding: 4px 8px;">🔄 ${pendingCount}</span>` : ''}
           <button type="button" class="navbar-logout" onclick="window.logout && window.logout();" style="background: rgba(239, 68, 68, 0.2); border: 1px solid rgba(239, 68, 68, 0.3); color: #dc3545; padding: 8px 16px; border-radius: 8px; cursor: pointer; font-weight: 600; transition: all 0.3s ease;">
             <span style="margin-right: 6px;">🚪</span>
             <span>Déconnexion</span>
