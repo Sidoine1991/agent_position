@@ -1,0 +1,10 @@
+{
+  "table": "backup_logs",
+  "export_date": "2026-02-19T16:14:15.618Z",
+  "record_count": 0,
+  "data": [],
+  "export_method": "count_only",
+  "backup_version": "4.0.0",
+  "export_success": true,
+  "export_attempts": 1
+}

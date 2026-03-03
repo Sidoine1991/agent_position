@@ -1,0 +1,166 @@
+{
+  "date_verification": "2026-02-19T19:34:13.159Z",
+  "projet": "PADIAP",
+  "statistiques": {
+    "total_attendus": 26,
+    "total_inscrits": 17,
+    "superviseurs_inscrits": 1,
+    "agents_inscrits": 16,
+    "agents_manquants": 9,
+    "taux_couverture": "65.4"
+  },
+  "djossou_fulbert": {
+    "trouve": true,
+    "nom": "DJOSSOU Akpodé Fulbert",
+    "email": "fulbccrb@gmail.com",
+    "role": "admin",
+    "valide": true,
+    "date_inscription": "2025-10-10T14:02:18.712687+00:00"
+  },
+  "superviseurs": [
+    {
+      "nom": "HOUNDETE JACQUE",
+      "email": "jachounde00@gmail.com",
+      "role": "admin",
+      "valide": true,
+      "date_inscription": "2025-12-18T14:28:34.300706+00:00",
+      "projet": "PADIAP"
+    }
+  ],
+  "agents": [
+    {
+      "nom": "BEHANZIN EMMANUEL CHANCEL SEGBEDJI",
+      "email": "emmanuelchancel.behanzin@gmail.com",
+      "role": "agent",
+      "valide": true,
+      "date_inscription": "2026-02-19T17:16:30.8147+00:00",
+      "projet": "PADIAP"
+    },
+    {
+      "nom": "AKOHONWE Dognon Jérôme ",
+      "email": "akojerome084@gmail.com",
+      "role": "agent",
+      "valide": true,
+      "date_inscription": "2026-02-19T14:59:00.205061+00:00",
+      "projet": "PADIAP "
+    },
+    {
+      "nom": "ODAH C.C. BLANCHE",
+      "email": "catherineblanche9@gmail.com",
+      "role": "agent",
+      "valide": true,
+      "date_inscription": "2026-02-19T14:53:22.22872+00:00",
+      "projet": "PADIAP "
+    },
+    {
+      "nom": "Uriel Charbel A YEBADOKPO",
+      "email": "ucadecholayebadokpo@gmail.com",
+      "role": "agent",
+      "valide": true,
+      "date_inscription": "2026-02-19T14:42:11.907849+00:00",
+      "projet": "PADIAP"
+    },
+    {
+      "nom": "LAWIN YÉTONDE JOSIANE ",
+      "email": "lawinyetondejosiane@gmail.com",
+      "role": "agent",
+      "valide": true,
+      "date_inscription": "2026-02-19T08:18:46.044787+00:00",
+      "projet": "PADIAP"
+    },
+    {
+      "nom": "AKPO Kodjori Irénée ",
+      "email": "akpokodjoriirenee@gmail.com",
+      "role": "agent",
+      "valide": true,
+      "date_inscription": "2026-02-19T07:44:25.528552+00:00",
+      "projet": "PADIAP"
+    },
+    {
+      "nom": "Essoumba Aubine EDAH",
+      "email": "edahessoumbaaubine@gmail.com",
+      "role": "agent",
+      "valide": false,
+      "date_inscription": "2026-02-18T21:35:26.795466+00:00",
+      "projet": "PADIAP "
+    },
+    {
+      "nom": "Bake Marie KASSO N'GOBI",
+      "email": "kassongobibakemarie@gmail.com",
+      "role": "agent",
+      "valide": true,
+      "date_inscription": "2026-02-18T21:30:01.29247+00:00",
+      "projet": "PADIAP "
+    },
+    {
+      "nom": "DAGAN SENANMI VICTOIRE SOLANGE ",
+      "email": "victoriadagan1@gmail.com",
+      "role": "agent",
+      "valide": false,
+      "date_inscription": "2026-02-18T21:18:27.678605+00:00",
+      "projet": "PADIAP "
+    },
+    {
+      "nom": "TAMEGNON NOUWAGNON ARMAND ",
+      "email": "armandtamegnon@gmail.com",
+      "role": "agent",
+      "valide": true,
+      "date_inscription": "2026-02-18T20:56:35.901822+00:00",
+      "projet": "PADIAP "
+    },
+    {
+      "nom": "ASSOGBA Mireille ",
+      "email": "mireilleassogba14@gmail.com",
+      "role": "agent",
+      "valide": false,
+      "date_inscription": "2026-02-18T20:55:44.12915+00:00",
+      "projet": "PADIAP "
+    },
+    {
+      "nom": "Roland Djego",
+      "email": "djegorolandjane@gmail.com",
+      "role": "agent",
+      "valide": false,
+      "date_inscription": "2026-02-18T20:35:26.829535+00:00",
+      "projet": "PADIAP"
+    },
+    {
+      "nom": "MEDESSE KADLEC JUDICAEL ADIKPETO",
+      "email": "kadlec1996@gmail.com",
+      "role": "agent",
+      "valide": true,
+      "date_inscription": "2026-02-18T18:30:42.316301+00:00",
+      "projet": "PADIAP "
+    },
+    {
+      "nom": "DAHOU MAHOUGNON GLORIA ",
+      "email": "gloriamahugnon6@gmail.com",
+      "role": "agent",
+      "valide": true,
+      "date_inscription": "2026-02-18T18:23:23.90651+00:00",
+      "projet": "PADIAP "
+    },
+    {
+      "nom": "TOSSA ICOSSIAYE DARIUS RICARDO ",
+      "email": "dariusricardo1996@gmail.com",
+      "role": "agent",
+      "valide": true,
+      "date_inscription": "2026-02-18T17:24:53.089212+00:00",
+      "projet": "Projet PADIAP "
+    },
+    {
+      "nom": "HOUNDETE MARC ",
+      "email": "houndete.marc@gmail.com",
+      "role": "agent",
+      "valide": true,
+      "date_inscription": "2026-02-18T16:55:30.993827+00:00",
+      "projet": "PADIAP "
+    }
+  ],
+  "recommandations": [
+    "Il manque 9 agents sur les 26 attendus",
+    "Organiser une campagne d'inscription pour les agents manquants",
+    "Il manque 1 superviseur(s) sur les 2 attendus",
+    "4 agents ont besoin de validation de leur inscription"
+  ]
+}

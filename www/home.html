@@ -894,6 +894,127 @@
         min-height: 44px;
       }
     }
+    
+    .hero-carousel {
+      position: relative;
+      width: 100%;
+      max-width: 1200px;
+      margin: 40px auto;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 15px 50px rgba(0, 0, 0, 0.3);
+      background: #000;
+    }
+    
+    .carousel-container {
+      position: relative;
+      width: 100%;
+      height: 400px;
+    }
+    
+    .carousel-slides {
+      position: relative;
+      width: 100%;
+      height: 100%;
+    }
+    
+    .carousel-slide {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      display: none;
+      justify-content: center;
+      align-items: center;
+      opacity: 0;
+      transition: opacity 0.8s ease-in-out;
+    }
+    
+    .carousel-slide.active {
+      display: flex;
+      opacity: 1;
+    }
+    
+    .carousel-image {
+      width: 100%;
+      max-height: 300px;
+      object-fit: contain;
+      display: block;
+      background: #000;
+      border-radius: 8px;
+    }
+    
+    .carousel-overlay {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: linear-gradient(to top, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.7) 50%, rgba(0,0,0,0) 100%);
+      color: white;
+      padding: 30px 20px 20px;
+      text-align: center;
+    }
+    
+    .carousel-overlay h3 {
+      font-size: 2rem;
+      font-weight: 700;
+      margin-bottom: 10px;
+      text-shadow: 0 2px 8px rgba(0,0,0,0.8);
+    }
+    
+    .carousel-overlay p {
+      font-size: 1.1rem;
+      margin-bottom: 0;
+      text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+    }
+    
+    /* Responsive */
+    @media (max-width: 768px) {
+      .hero-carousel {
+        margin: 30px 15px;
+      }
+      
+      .carousel-container {
+        height: 300px;
+      }
+      
+      .carousel-image {
+        max-height: 250px;
+      }
+      
+      .carousel-overlay {
+        padding: 20px 15px 15px;
+      }
+      
+      .carousel-overlay h3 {
+        font-size: 1.5rem;
+      }
+      
+      .carousel-overlay p {
+        font-size: 0.9rem;
+      }
+      
+      .carousel-btn {
+        width: 40px;
+        height: 40px;
+        font-size: 14px;
+      }
+      
+      .carousel-prev {
+        left: 10px;
+      }
+      
+      .carousel-next {
+        right: 10px;
+      }
+      
+      .indicator {
+        width: 10px;
+        height: 10px;
+        margin: 0 5px;
+      }
+    }
   </style>
   <link rel="stylesheet" href="/styles-theme.css">
 </head>
@@ -948,6 +1069,77 @@
       </div>
     </div>
   </section>
+
+  <!-- Images défilantes automatiques -->
+  <div class="hero-carousel" id="hero-carousel">
+    <div class="carousel-container">
+      <div class="carousel-slides">
+        <div class="carousel-slide active">
+          <img src="/Media/PP CCRB.png" alt="Présentation CCRB" class="carousel-image" onload="console.log('✅ Image chargée: PP CCRB.png')" onerror="console.error('❌ Erreur chargement: PP CCRB.png')" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDAwIiBoZWlnaHQ9IjMwMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMTAwJSIgaGVpZ2h0PSIxMDAlIiBmaWxsPSIjZjBmMGYwIi8+PHRleHQgeD0iNTAlIiB5PSI1MCUiIGZvbnQtZmFtaWx5PSJBcmlhbCIgZm9udC1zaXplPSIxOCIgZmlsbD0iIzk5OSIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZHk9Ii4zZW0iPkltYWdlIG5vbiB0cm91dsOpZTwvdGV4dD48L3N2Zz4='">
+          <div class="carousel-overlay">
+            <h3>CCR-B - Conseil de Concertation des Riziculteurs du Bénin</h3>
+            <p>« La persévérance transforme l'impossible en possible. »</p>
+          </div>
+        </div>
+        <div class="carousel-slide">
+          <img src="/Media/siege_CCRB.png" alt="Siège CCRB" class="carousel-image" onload="console.log('✅ Image chargée: siege_CCRB.png')" onerror="console.error('❌ Erreur chargement: siege_CCRB.png')" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDAwIiBoZWlnaHQ9IjMwMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMTAwJSIgaGVpZ2h0PSIxMDAlIiBmaWxsPSIjZjBmMGYwIi8+PHRleHQgeD0iNTAlIiB5PSI1MCUiIGZvbnQtZmFtaWx5PSJBcmlhbCIgZm9udC1zaXplPSIxOCIgZmlsbD0iIzk5OSIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZHk9Ii4zZW0iPkltYWdlIG5vbiB0cm91dsOpZTwvdGV4dD48L3N2Zz4='">
+          <div class="carousel-overlay">
+            <h3>Notre Siège</h3>
+            <p>« Ne compare pas ton chapitre 1 au chapitre 20 de quelqu'un d'autre. »</p>
+          </div>
+        </div>
+        <div class="carousel-slide">
+          <img src="/Media/image_riz.png" alt="Parcelle de riz" class="carousel-image" onload="console.log('✅ Image chargée: image_riz.png')" onerror="console.error('❌ Erreur chargement: image_riz.png')" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDAwIiBoZWlnaHQ9IjMwMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMTAwJSIgaGVpZ2h0PSIxMDAlIiBmaWxsPSIjZjBmMGYwIi8+PHRleHQgeD0iNTAlIiB5PSI1MCUiIGZvbnQtZmFtaWx5PSJBcmlhbCIgZm9udC1zaXplPSIxOCIgZmlsbD0iIzk5OSIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZHk9Ii4zZW0iPkltYWdlIG5vbiB0cm91dsOpZTwvdGV4dD48L3N2Zz4='">
+          <div class="carousel-overlay">
+            <h3>Parcelles de Riz</h3>
+            <p>« Ce que tu fais aujourd'hui peut améliorer tous tes lendemains. »</p>
+          </div>
+        </div>
+        <div class="carousel-slide">
+          <img src="/Media/img1.jpeg" alt="Parcelle riz 2" class="carousel-image" onload="console.log('✅ Image chargée: img1.jpeg')" onerror="console.error('❌ Erreur chargement: img1.jpeg')" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDAwIiBoZWlnaHQ9IjMwMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMTAwJSIgaGVpZ2h0PSIxMDAlIiBmaWxsPSIjZjBmMGYwIi8+PHRleHQgeD0iNTAlIiB5PSI1MCUiIGZvbnQtZmFtaWx5PSJBcmlhbCIgZm9udC1zaXplPSIxOCIgZmlsbD0iIzk5OSIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZHk9Ii4zZW0iPkltYWdlIG5vbiB0cm91dsOpZTwvdGV4dD48L3N2Zz4='">
+          <div class="carousel-overlay">
+            <h3>Agriculture Moderne</h3>
+            <p>« Tomber est permis, se relever est obligatoire. »</p>
+          </div>
+        </div>
+        <div class="carousel-slide">
+          <img src="/Media/image_acceui.png" alt="Riz" class="carousel-image" onload="console.log('✅ Image chargée: image_acceui.png')" onerror="console.error('❌ Erreur chargement: image_acceui.png')" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDAwIiBoZWlnaHQ9IjMwMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMTAwJSIgaGVpZ2h0PSIxMDAlIiBmaWxsPSIjZjBmMGYwIi8+PHRleHQgeD0iNTAlIiB5PSI1MCUiIGZvbnQtZmFtaWx5PSJBcmlhbCIgZm9udC1zaXplPSIxOCIgZmlsbD0iIzk5OSIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZHk9Ii4zZW0iPkltYWdlIG5vbiB0cm91dsOpZTwvdGV4dD48L3N2Zz4='">
+          <div class="carousel-overlay">
+            <h3>Riz de Qualité</h3>
+            <p>« Ta seule limite est celle que tu t'imposes. »</p>
+          </div>
+        </div>
+        <div class="carousel-slide">
+          <img src="/Media/acceuil 2.png" alt="Accueil CCR-B 2" class="carousel-image" onload="console.log('✅ Image chargée: acceuil 2.png')" onerror="console.error('❌ Erreur chargement: acceuil 2.png')" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDAwIiBoZWlnaHQ9IjMwMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMTAwJSIgaGVpZ2h0PSIxMDAlIiBmaWxsPSIjZjBmMGYwIi8+PHRleHQgeD0iNTAlIiB5PSI1MCUiIGZvbnQtZmFtaWx5PSJBcmlhbCIgZm9udC1zaXplPSIxOCIgZmlsbD0iIzk5OSIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZHk9Ii4zZW0iPkltYWdlIG5vbiB0cm91dsOpZTwvdGV4dD48L3N2Zz4='">
+          <div class="carousel-overlay">
+            <h3>Innovation Rizicole</h3>
+            <p>« Le succès commence là où sort la zone de confort. »</p>
+          </div>
+        </div>
+        <div class="carousel-slide">
+          <img src="/Media/parcelle_riz.png" alt="Parcelle rizicole" class="carousel-image" onload="console.log('✅ Image chargée: parcelle_riz.png')" onerror="console.error('❌ Erreur chargement: parcelle_riz.png')" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDAwIiBoZWlnaHQ9IjMwMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMTAwJSIgaGVpZ2h0PSIxMDAlIiBmaWxsPSIjZjBmMGYwIi8+PHRleHQgeD0iNTAlIiB5PSI1MCUiIGZvbnQtZmFtaWx5PSJBcmlhbCIgZm9udC1zaXplPSIxOCIgZmlsbD0iIzk5OSIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZHk9Ii4zZW0iPkltYWdlIG5vbiB0cm91dsOpZTwvdGV4dD48L3N2Zz4='">
+          <div class="carousel-overlay">
+            <h3>Terroir Béninois</h3>
+            <p>« Même lentement, avancer reste avancer. »</p>
+          </div>
+        </div>
+        <div class="carousel-slide">
+          <img src="/Media/riz.png" alt="Grain de riz" class="carousel-image" onload="console.log('✅ Image chargée: riz.png')" onerror="console.error('❌ Erreur chargement: riz.png')" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDAwIiBoZWlnaHQ9IjMwMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMTAwJSIgaGVpZ2h0PSIxMDAlIiBmaWxsPSIjZjBmMGYwIi8+PHRleHQgeD0iNTAlIiB5PSI1MCUiIGZvbnQtZmFtaWx5PSJBcmlhbCIgZm9udC1zaXplPSIxOCIgZmlsbD0iIzk5OSIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZHk9Ii4zZW0iPkltYWdlIG5vbiB0cm91dsOpZTwvdGV4dD48L3N2Zz4='">
+          <div class="carousel-overlay">
+            <h3>Qualité Premium</h3>
+            <p>« N'attends pas l'opportunité, crée-la. »</p>
+          </div>
+        </div>
+        <div class="carousel-slide">
+          <img src="/Media/Bannière-CCRB.png" alt="Bannière CCR-B" class="carousel-image" onload="console.log('✅ Image chargée: Bannière-CCRB.png')" onerror="console.error('❌ Erreur chargement: Bannière-CCRB.png')" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDAwIiBoZWlnaHQ9IjMwMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMTAwJSIgaGVpZ2h0PSIxMDAlIiBmaWxsPSIjZjBmMGYwIi8+PHRleHQgeD0iNTAlIiB5PSI1MCUiIGZvbnQtZmFtaWx5PSJBcmlhbCIgZm9udC1zaXplPSIxOCIgZmlsbD0iIzk5OSIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZHk9Ii4zZW0iPkltYWdlIG5vbiB0cm91dsOpZTwvdGV4dD48L3N2Zz4='">
+          <div class="carousel-overlay">
+            <h3>CCR-B - Excellence</h3>
+            <p>« Fais de ta passion ta discipline. »</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Features Section -->
   <section class="features" id="features">
@@ -1304,5 +1496,59 @@
       });
     });
   </script>
+  <script>
+    // Images défilantes automatiques simplifiées pour home.html
+    let currentSlideIndex = 0;
+    let slidesHome = [];
+    let totalSlidesHome = 0;
+    
+    function initImageSlideshowHome() {
+      slidesHome = document.querySelectorAll('.carousel-slide');
+      totalSlidesHome = slidesHome.length;
+      
+      console.log('🖼️ Initialisation slideshow home avec', totalSlidesHome, 'images');
+      
+      if (totalSlidesHome === 0) {
+        console.error('❌ Aucune image trouvée dans le slideshow home');
+        return;
+      }
+      
+      // Masquer toutes les images sauf la première
+      slidesHome.forEach((slide, index) => {
+        if (index === 0) {
+          slide.classList.add('active');
+        } else {
+          slide.classList.remove('active');
+        }
+      });
+      
+      // Démarrage du slideshow automatique
+      if (window._slideshowHomeInterval) clearInterval(window._slideshowHomeInterval);
+      window._slideshowHomeInterval = setInterval(nextImageHome, 4000);
+      
+      console.log('✅ Slideshow home démarré');
+    }
+    
+    function nextImageHome() {
+      if (totalSlidesHome === 0) return;
+      
+      // Masquer l'image actuelle
+      slidesHome[currentSlideIndex].classList.remove('active');
+      
+      // Passer à l'image suivante
+      currentSlideIndex = (currentSlideIndex + 1) % totalSlidesHome;
+      
+      // Afficher la nouvelle image
+      slidesHome[currentSlideIndex].classList.add('active');
+      
+      console.log('📍 Image home actuelle:', currentSlideIndex + 1, '/', totalSlidesHome);
+    }
+    
+    // Initialisation
+    document.addEventListener('DOMContentLoaded', function() {
+      initImageSlideshowHome();
+    });
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
 </body>
 </html>

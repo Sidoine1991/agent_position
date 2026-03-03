@@ -133,9 +133,18 @@
    */
   function displayActivityFollowUp(rawActivities) {
     const tbody = document.getElementById('activity-follow-up-body');
-    const projectFilter = document.getElementById('activity-project-filter');
+    const projectFilter = document.getElementById('project-filter');
 
-    if (!tbody) return;
+    if (!tbody) {
+      console.error('❌ tbody non trouvé');
+      return;
+    }
+
+    console.log('🚀 Début displayActivityFollowUp avec:', {
+      rawActivitiesCount: rawActivities ? rawActivities.length : 0,
+      tbodyExists: !!tbody,
+      projectFilterValue: projectFilter?.value
+    });
 
     // Vérifier le rôle de l'utilisateur (basé sur les flags globaux mis à jour dans loadUserInfo)
     const userRole = currentUser?.role?.toLowerCase() || '';
@@ -210,7 +219,7 @@
     }
 
     // Grouper les activités par agent et calculer les statistiques
-    const agentsStats = new Map();
+    let agentsStats = new Map();
 
     // Initialiser tous les agents du projet avec des statistiques vides
     projectAgents.forEach(agent => {
@@ -248,9 +257,109 @@
       console.log(`🔒 Filtrage des activités pour l'utilisateur ${currentUserId}: ${activitiesToProcess.length} activités trouvées`);
     }
 
-    // Traiter les activités existantes
-    if (activitiesToProcess.length > 0) {
-      activitiesToProcess.forEach(activity => {
+    // Appliquer TOUS les filtres sur les données BRUTES d'abord
+    console.log('🔍 Application séquentielle des filtres sur les données brutes');
+
+    // 1. Filtre par projet (si sélectionné)
+    if (projectFilter && projectFilter.value) {
+      const normalizedFilterProject = normalizeProjectName(projectFilter.value);
+      console.log('🏗️ Filtrage par projet:', projectFilter.value);
+
+      rawActivities = rawActivities.filter(activity => {
+        const activityProject = activity.project_name || activity.agent?.project_name;
+        return activityProject && normalizeProjectName(activityProject) === normalizedFilterProject;
+      });
+
+      console.log(`✅ Activités filtrées par projet: ${rawActivities.length} activités restantes`);
+    }
+
+    // 2. Filtre par agent (si admin/superviseur et agent sélectionné)
+    if (hasExtendedAccess) {
+      const agentFilter = document.getElementById('agent-filter') || document.getElementById('agent-select');
+      if (agentFilter && agentFilter.value) {
+        const selectedAgent = agents.find(a => a.id == agentFilter.value || a.email === agentFilter.value);
+        if (selectedAgent) {
+          console.log('🔍 Filtrage par agent sélectionné:', selectedAgent.name || selectedAgent.email);
+
+          rawActivities = rawActivities.filter(activity => {
+            const activityUserId = activity.user_id || activity.agent_id;
+            const activityAgentId = activity.agent_id || activity.user_id;
+
+            return String(activityUserId) === String(selectedAgent.id) ||
+                   String(activityAgentId) === String(selectedAgent.id);
+          });
+
+          console.log(`✅ Activités filtrées pour l'agent ${selectedAgent.name || selectedAgent.email}: ${rawActivities.length} activités restantes`);
+        }
+      }
+    }
+
+    // 3. Filtre par superviseur (si admin/superviseur et superviseur sélectionné)
+    if (hasExtendedAccess) {
+      const supervisorFilter = document.getElementById('supervisor-filter');
+      if (supervisorFilter && supervisorFilter.value) {
+        const selectedSupervisorId = parseInt(supervisorFilter.value, 10);
+
+        const subordinateAgents = agents.filter(agent => agent.supervisor_id === selectedSupervisorId);
+        const subordinateAgentIds = subordinateAgents.map(agent => agent.id);
+
+        console.log('🔍 Filtrage par superviseur sélectionné:', {
+          supervisorId: selectedSupervisorId,
+          subordinateAgents: subordinateAgents.length,
+          agentIds: subordinateAgentIds
+        });
+
+        rawActivities = rawActivities.filter(activity => {
+          const activityUserId = activity.user_id || activity.agent_id;
+          const activityAgentId = activity.agent_id || activity.user_id;
+
+          return subordinateAgentIds.includes(parseInt(activityUserId)) ||
+                 subordinateAgentIds.includes(parseInt(activityAgentId));
+        });
+
+        console.log(`✅ Activités filtrées pour le superviseur: ${rawActivities.length} activités restantes`);
+      }
+    }
+
+    // Maintenant recalculer les statistiques avec les données filtrées
+    console.log('📊 Recalcul des statistiques avec les données filtrées');
+    agentsStats = new Map();
+
+    // Obtenir la liste des agents concernés par les activités filtrées
+    const relevantAgentIds = new Set();
+    rawActivities.forEach(activity => {
+      const agentId = activity.user_id || activity.agent_id;
+      if (agentId) relevantAgentIds.add(parseInt(agentId));
+    });
+
+    // Créer les statistiques pour les agents concernés
+    const relevantAgents = agents.filter(agent => relevantAgentIds.has(agent.id));
+    relevantAgents.forEach(agent => {
+      const agentName = agent.name || `${agent.first_name || ''} ${agent.last_name || ''}`.trim() || agent.email;
+      const projectDisplayName = formatProjectName(agent.project_name);
+      const normalizedProject = normalizeProjectName(projectDisplayName);
+      const agentKey = `${agentName}|${normalizedProject}`;
+
+      agentsStats.set(agentKey, {
+        agent_name: agentName,
+        agent_id: agent.id,
+        role: agent.role || 'agent',
+        project_name: projectDisplayName,
+        normalized_project: normalizedProject,
+        total_activities: 0,
+        realized_activities: 0,
+        not_realized_activities: 0,
+        in_progress_activities: 0,
+        partially_realized_activities: 0,
+        not_realized_list: [],
+        has_activities: false,
+        last_activity_date: null
+      });
+    });
+
+    // Traiter les activités filtrées
+    if (rawActivities.length > 0) {
+      rawActivities.forEach(activity => {
         // Récupérer le nom de l'agent
         let agentName = 'Agent inconnu';
         let agentRole = 'agent';
@@ -262,7 +371,6 @@
           agentRole = activity.agent.role || 'agent';
           projectName = activity.agent.project_name || activity.project_name || 'Non spécifié';
         } else if (activity.user_id || activity.agent_id) {
-          // Chercher dans la liste des agents chargés
           const agent = agents.find(a => a.id === (activity.user_id || activity.agent_id));
           if (agent) {
             agentName = agent.name || `${agent.first_name || ''} ${agent.last_name || ''}`.trim() || agent.email;
@@ -273,11 +381,9 @@
 
         const projectDisplayName = formatProjectName(projectName);
         const normalizedProject = normalizeProjectName(projectDisplayName);
-
-        // Créer une clé unique pour l'agent (nom + projet)
         const agentKey = `${agentName}|${normalizedProject}`;
 
-        // Mettre à jour les statistiques si l'agent existe dans notre liste
+        // Mettre à jour les statistiques si l'agent existe dans notre liste filtrée
         if (agentsStats.has(agentKey)) {
           const stats = agentsStats.get(agentKey);
           stats.project_name = projectDisplayName;
@@ -285,19 +391,15 @@
           stats.total_activities++;
           stats.has_activities = true;
 
-          // Mettre à jour la date de dernière activité
           if (activity.date) {
             stats.last_activity_date = activity.date;
           }
 
-          // Compter par statut selon la logique spécifiée
           const statut = activity.resultat_journee;
-
           if (statut === 'realise') {
             stats.realized_activities++;
           } else if (statut === 'non_realise') {
             stats.not_realized_activities++;
-            // Ajouter à la liste des non réalisés
             stats.not_realized_list.push({
               name: activity.description_activite || 'Activité non spécifiée',
               date: activity.date || 'Date non spécifiée',
@@ -309,9 +411,7 @@
           } else if (statut === 'partiellement_realise') {
             stats.partially_realized_activities++;
           } else {
-            // Si pas de statut ou statut vide/null → automatiquement non réalisé
             stats.not_realized_activities++;
-            // Ajouter à la liste des non réalisés
             stats.not_realized_list.push({
               name: activity.description_activite || 'Activité non spécifiée',
               date: activity.date || 'Date non spécifiée',
@@ -322,55 +422,31 @@
         }
       });
     }
+
     // Extraire les projets uniques pour le filtre
     const uniqueProjects = [...new Set(Array.from(agentsStats.values()).map(a => a.project_name).filter(p => p))];
     updateProjectFilter(uniqueProjects);
 
-    // Filtrer par projet - utiliser le filtre sélectionné
+    // Les statistiques sont maintenant déjà filtrées selon tous les critères
     let filteredStats = Array.from(agentsStats.values());
-    if (projectFilter && projectFilter.value) {
-      // Utiliser le filtre sélectionné par l'utilisateur
-      const normalizedFilterProject = normalizeProjectName(projectFilter.value);
-      filteredStats = filteredStats.filter(a => (a.normalized_project || normalizeProjectName(a.project_name)) === normalizedFilterProject);
-    }
 
-    // Filtrer par agent si un filtre est sélectionné et que l'utilisateur est superviseur/admin/superadmin
-    if (hasExtendedAccess) {
-        // Activer les filtres pour les superadmins et les superviseurs
-      const agentFilter = document.getElementById('agent-filter') || document.getElementById('agent-select');
-      if (agentFilter) {
-        agentFilter.disabled = false;
-        agentFilter.title = isSuperAdmin ? 'Filtrer par agent (accès complet)' : 'Filtrer par agent (accès superviseur)';
-        
-        // Si c'est un superviseur (et pas un superadmin), filtrer pour ne montrer que ses subordonnés
-        if (isSupervisor && !isSuperAdmin && currentUser) {
-          const subordinateAgents = agents.filter(agent => agent.supervisor_id === currentUser.id);
-          // Mettre à jour les options du filtre si nécessaire
-        }
-        
-        // Filtrer par agent sélectionné
-        if (agentFilter.value) {
-          const selectedAgent = agents.find(a => a.id == agentFilter.value || a.email === agentFilter.value);
-          if (selectedAgent) {
-            const selectedAgentName = selectedAgent.name || `${selectedAgent.first_name || ''} ${selectedAgent.last_name || ''}`.trim() || selectedAgent.email;
-            filteredStats = filteredStats.filter(a => a.agent_name === selectedAgentName);
-          }
-        }
+    console.log('📊 Statistiques finales après tous les filtres:', {
+      totalAgents: filteredStats.length,
+      totalActivities: rawActivities.length,
+      filtersApplied: {
+        project: projectFilter?.value || 'aucun',
+        agent: hasExtendedAccess ? (document.getElementById('agent-filter')?.value || 'aucun') : 'non autorisé',
+        supervisor: hasExtendedAccess ? (document.getElementById('supervisor-filter')?.value || 'aucun') : 'non autorisé'
       }
-    }
+    });
 
-    // Filtrer par superviseur si un filtre est sélectionné et que l'utilisateur est superviseur/admin
-    if (hasExtendedAccess) {
-      const supervisorFilter = document.getElementById('supervisor-filter');
-      if (supervisorFilter && supervisorFilter.value) {
-        const selectedSupervisorId = parseInt(supervisorFilter.value, 10);
-        // Filtrer les agents qui ont ce superviseur
-        const agentsWithSupervisor = agents.filter(agent => agent.supervisor_id === selectedSupervisorId);
-        const supervisorAgentNames = agentsWithSupervisor.map(agent => {
-          return agent.name || `${agent.first_name || ''} ${agent.last_name || ''}`.trim() || agent.email;
-        });
-        filteredStats = filteredStats.filter(a => supervisorAgentNames.includes(a.agent_name));
-      }
+    // Afficher quelques exemples de données filtrées pour vérifier
+    if (filteredStats.length > 0) {
+      console.log('📋 Exemples de statistiques filtrées:', filteredStats.slice(0, 3).map(s => ({
+        agent: s.agent_name,
+        project: s.project_name,
+        totalActivities: s.total_activities
+      })));
     }
 
     if (filteredStats.length === 0) {
@@ -479,14 +555,19 @@
       `;
     }).join('');
 
+    console.log('🎨 Génération du HTML terminée:', {
+      rowsGenerated: rows.length > 0 ? 'OUI' : 'NON',
+      rowsLength: rows.length,
+      firstRowPreview: rows.substring(0, 100) + '...'
+    });
+
     tbody.innerHTML = rows;
 
     // Ajouter la barre d'outils d'export pour le tableau principal
     addExportToolbar('activity-follow-up-body', filteredStats.length);
 
-    // Ajouter le tableau récapitulatif avec classement TEP (tous les projets)
-    const allStats = Array.from(agentsStats.values());
-    displayTEPRanking(allStats);
+    // Ajouter le tableau récapitulatif avec classement TEP (utilisant les statistiques filtrées)
+    displayTEPRanking(filteredStats);
   }
 
   /**
@@ -527,49 +608,9 @@
   /**
    * Affiche le tableau récapitulatif avec classement par TEP décroissant
    */
-  function displayTEPRanking(stats) {
-    // Créer une map complète avec tous les agents du projet
-    const allAgentsStats = new Map();
-
-    // Initialiser avec les statistiques existantes
-    stats.forEach(stat => {
-      const projectSlug = getStatProjectSlug(stat);
-      const key = `${stat.agent_name}|${projectSlug}`;
-      allAgentsStats.set(key, {
-        ...stat,
-        project_name: formatProjectName(stat.project_name),
-        normalized_project: projectSlug,
-        has_activities: true
-      });
-    });
-
-    // Ajouter tous les agents sans activité
-    agents.forEach(agent => {
-      const agentDisplayName = agent.name || `${agent.first_name || ''} ${agent.last_name || ''}`.trim() || agent.email;
-      const projectDisplayName = formatProjectName(agent.project_name);
-      const projectSlug = normalizeProjectName(projectDisplayName);
-      const key = `${agentDisplayName}|${projectSlug}`;
-      if (!allAgentsStats.has(key)) {
-        allAgentsStats.set(key, {
-          agent_name: agentDisplayName,
-          agent_id: agent.id,
-          role: agent.role || 'agent',
-          project_name: projectDisplayName,
-          normalized_project: projectSlug,
-          total_activities: 0,
-          realized_activities: 0,
-          not_realized_activities: 0,
-          in_progress_activities: 0,
-          partially_realized_activities: 0,
-          not_realized_list: [],
-          has_activities: false,
-          last_activity_date: null
-        });
-      }
-    });
-
-    // Convertir en tableau et stocker globalement
-    const completeStats = Array.from(allAgentsStats.values());
+  function displayTEPRanking(filteredStats) {
+    // Utiliser les statistiques filtrées passées en paramètre
+    const completeStats = [...filteredStats];
     window.tepRankingStats = completeStats;
 
     // Trier par TEP décroissant
@@ -765,7 +806,7 @@
           <small class="mb-0">
             <i class="fas fa-chart-line me-1"></i>
             Classement pondéré par performance (TEP × volume d'activités) | 
-            <span id="ranking-summary">${stats.length} agents classés</span> | 
+            <span id="ranking-summary">${completeStats.length} agents classés</span> | 
             <i class="fas fa-info-circle me-1"></i>
             Le classement pondéré corrige le biais du TEP pur en tenant compte du volume d'activités
           </small>
@@ -806,6 +847,9 @@
    * Filtre le tableau de classement par projet
    */
   function filterRankingTable(allStats) {
+    // Utiliser les statistiques filtrées actuelles passées en paramètre
+    const currentFilteredStats = window.tepRankingStats || allStats;
+
     const filter = document.getElementById('ranking-project-filter');
     const tbody = document.getElementById('ranking-tbody');
     const countBadge = document.getElementById('ranking-count');
@@ -818,14 +862,14 @@
 
     console.log('🔍 Filtrage tableau TEP:', {
       selectedProject,
-      totalStats: allStats.length,
-      availableProjects: [...new Set(allStats.map(s => s.project_name))]
+      totalStats: currentFilteredStats.length,
+      availableProjects: [...new Set(currentFilteredStats.map(s => s.project_name))]
     });
 
     // Filtrer les stats
     const filteredStats = selectedProject ?
-      allStats.filter(s => getStatProjectSlug(s) === normalizedSelectedProject) :
-      allStats;
+      currentFilteredStats.filter(s => getStatProjectSlug(s) === normalizedSelectedProject) :
+      currentFilteredStats;
 
     console.log('📊 Résultat filtrage:', {
       filteredCount: filteredStats.length,
@@ -1779,9 +1823,8 @@
   // Remplir le filtre des agents (inclut agents ET superviseurs)
   function populateAgentFilter() {
     try {
-      // Remplir les deux sélecteurs (agent-select et agent-filter)
+      // Remplir seulement le filtre agent (agent-filter)
       const agentSelects = [
-        document.getElementById('agent-select'),
         document.getElementById('agent-filter')
       ].filter(el => el !== null);
 
@@ -2054,7 +2097,7 @@
   // Mettre à jour le filtre de projets du tableau de suivi
   function updateActivityProjectFilter() {
     // Essayer de trouver le sélecteur de projet dans les deux emplacements possibles
-    const projectFilter = document.getElementById('activity-project-filter') || document.getElementById('project-filter');
+    const projectFilter = document.getElementById('project-filter') || document.getElementById('activity-project-filter');
     if (!projectFilter) {
       console.warn('Élément de filtre de projet non trouvé');
       return;
@@ -2119,7 +2162,7 @@
 
   // Appliquer automatiquement le filtre projet pour un agent
   function applyAgentProjectFilter(projectName) {
-    const projectFilter = document.getElementById('project-filter');
+    const projectFilter = document.getElementById('project-filter') || document.getElementById('activity-project-filter');
     if (projectFilter && projectName) {
       projectFilter.value = projectName;
 
@@ -2136,21 +2179,6 @@
         agentProjectName.textContent = projectName;
         agentProjectBadge.style.display = 'block';
       }
-    }
-  }
-
-  // Mettre à jour le titre avec le nom de l'agent sélectionné
-  function updateAgentTitle() {
-    const agentSelect = document.getElementById('agent-select');
-    const selectedOption = agentSelect.options[agentSelect.selectedIndex];
-    const agentTitle = document.getElementById('agent-title');
-
-    if (selectedOption.value) {
-      const agentName = selectedOption.textContent;
-      agentTitle.textContent = `Suivi d'Activité - ${agentName}`;
-      agentTitle.style.display = 'block';
-    } else {
-      agentTitle.style.display = 'none';
     }
   }
 
@@ -2554,10 +2582,10 @@
     const weekFilterElement = document.getElementById('week-filter');
     const weekFilter = weekFilterElement ? weekFilterElement.value : '';
 
-    const agentFilterElement = document.getElementById('agent-filter') || document.getElementById('agent-select');
+    const agentFilterElement = document.getElementById('agent-filter');
     const agentFilter = agentFilterElement ? agentFilterElement.value : '';
 
-    console.log('🔍 Filtres lus depuis le formulaire:', {
+    console.log('🔍 Filtres lus depuis le formulaire (Évaluation des Activités):', {
       agentFilter: agentFilter || '(tous)',
       projectFilter: projectFilter || '(tous)',
       statusFilter: statusFilter || '(tous)',
@@ -2565,10 +2593,13 @@
       weekFilter: weekFilter || '(toutes)',
       totalActivities: activities.length,
       isAdmin: isAdmin,
-      currentUserId: currentUserId
+      currentUserId: currentUserId,
+      hasExtendedAccess: hasExtendedAccess
     });
 
     let filtered = [...activities];
+
+    console.log('📊 Étape 1 - Activités initiales:', filtered.length);
 
     // Pour les agents non-admin, ne montrer que leurs propres activités
     if (!hasExtendedAccess && currentUserId) {
@@ -2576,7 +2607,7 @@
         const activityAgentId = String(activity.user_id || activity.agent_id || '');
         return activityAgentId === String(currentUserId);
       });
-      console.log(`🔒 Filtrage automatique pour l'agent ${currentUserId}: ${filtered.length} activités`);
+      console.log(`🔒 Filtrage automatique pour l'agent ${currentUserId}: ${filtered.length} activités restantes`);
     }
 
     // Filtrer par agent (si sélectionné et utilisateur est admin/superviseur)
@@ -2617,7 +2648,7 @@
 
     // Filtrer par projet - utiliser le filtre sélectionné
     if (projectFilter) {
-      console.log('🏗️ Filtrage par projet:', projectFilter);
+      console.log('🏗️ Filtrage par projet (Évaluation):', projectFilter);
       filtered = filtered.filter(activity => {
         // Essayer différentes propriétés possibles pour le nom du projet
         const activityProjectName = (
@@ -2667,6 +2698,8 @@
         return weekOfMonth === targetWeek;
       });
     }
+
+    console.log('✅ Résultat final du filtrage (Évaluation):', filtered.length, 'activités');
 
     return filtered;
   }

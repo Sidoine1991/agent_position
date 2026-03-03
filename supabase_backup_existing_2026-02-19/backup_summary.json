@@ -1,0 +1,85 @@
+{
+  "backup_info": {
+    "date": "2026-02-19T16:06:23.459Z",
+    "version": "3.0.0",
+    "project": "Presence CCR-B",
+    "method": "existing_tables_only"
+  },
+  "statistics": {
+    "total_tables_found": 11,
+    "successful_exports": 11,
+    "failed_exports": 0,
+    "total_records": 2362
+  },
+  "tables_found": [
+    "users",
+    "presences",
+    "presence_validations",
+    "projects",
+    "permissions",
+    "notifications",
+    "checkins",
+    "reports",
+    "user_sessions",
+    "system_settings",
+    "messages"
+  ],
+  "successful_exports": [
+    {
+      "table": "users",
+      "records": 61,
+      "method": "existing_table"
+    },
+    {
+      "table": "presences",
+      "records": 1000,
+      "method": "existing_table"
+    },
+    {
+      "table": "presence_validations",
+      "records": 230,
+      "method": "existing_table"
+    },
+    {
+      "table": "projects",
+      "records": 0,
+      "method": "existing_table"
+    },
+    {
+      "table": "permissions",
+      "records": 17,
+      "method": "existing_table"
+    },
+    {
+      "table": "notifications",
+      "records": 0,
+      "method": "existing_table"
+    },
+    {
+      "table": "checkins",
+      "records": 1000,
+      "method": "existing_table"
+    },
+    {
+      "table": "reports",
+      "records": 0,
+      "method": "existing_table"
+    },
+    {
+      "table": "user_sessions",
+      "records": 0,
+      "method": "existing_table"
+    },
+    {
+      "table": "system_settings",
+      "records": 10,
+      "method": "existing_table"
+    },
+    {
+      "table": "messages",
+      "records": 44,
+      "method": "existing_table"
+    }
+  ],
+  "failed_exports": []
+}

@@ -1,0 +1,437 @@
+/* ===== MINIMAL MODERN CSS - CCRB (NETTOYAGE COMPLET) ===== */
+
+/* Réinitialisation complète pour éviter les conflits */
+.navbar,
+.navbar *,
+.carousel-container,
+.carousel-container *,
+.card,
+.card *,
+.circle-actions,
+.circle-actions *,
+.btn,
+button {
+  box-sizing: border-box !important;
+}
+
+/* Variables de design */
+:root {
+  --primary: #030213;
+  --primary-light: #1e40af;
+  --success: #10b981;
+  --warning: #f59e0b;
+  --danger: #ef4444;
+  --background: #ffffff;
+  --surface: #f9fafb;
+  --border: #e5e7eb;
+  --text: #030213;
+  --text-muted: #717182;
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1);
+  --radius: 12px;
+  --radius-lg: 16px;
+}
+
+/* Navbar moderne et propre */
+.navbar {
+  background: var(--background) !important;
+  border-bottom: 1px solid var(--border) !important;
+  box-shadow: var(--shadow-md) !important;
+  backdrop-filter: blur(12px);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg) !important;
+  margin: 0 !important;
+  padding: 16px 24px !important;
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 1000 !important;
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  width: 100% !important;
+}
+
+.navbar-brand {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+}
+
+.navbar-title h1 {
+  background: linear-gradient(135deg, var(--primary), var(--primary-light)) !important;
+  -webkit-background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+  background-clip: text !important;
+  font-weight: 700 !important;
+  font-size: 24px !important;
+  margin: 0 !important;
+  color: transparent !important;
+}
+
+.navbar-subtitle {
+  color: var(--text-muted) !important;
+  font-weight: 500 !important;
+  font-size: 14px !important;
+  margin: 0 !important;
+}
+
+.navbar-nav {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+}
+
+.navbar-link {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius) !important;
+  color: var(--text) !important;
+  padding: 12px 20px !important;
+  font-weight: 500 !important;
+  font-size: 14px !important;
+  text-decoration: none !important;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+
+.navbar-link:hover {
+  background: var(--primary) !important;
+  color: white !important;
+  transform: translateY(-2px) !important;
+  box-shadow: var(--shadow-md) !important;
+}
+
+.navbar-link-active {
+  background: var(--primary) !important;
+  color: white !important;
+  box-shadow: var(--shadow-lg) !important;
+}
+
+/* Carousel propre */
+.carousel-container {
+  position: relative !important;
+  width: 100% !important;
+  max-width: 800px !important;
+  height: 500px !important;
+  margin: 24px auto !important;
+  overflow: hidden !important;
+  border-radius: var(--radius-lg) !important;
+  box-shadow: var(--shadow-lg) !important;
+  background: var(--background) !important;
+  border: 1px solid var(--border) !important;
+  display: flex !important;
+  justify-content: center !important;
+  align-items: center !important;
+}
+
+.carousel-slide {
+  display: flex !important;
+  width: 100% !important;
+  height: 100% !important;
+  transition: transform 0.8s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  will-change: transform !important;
+  position: relative !important;
+}
+
+.carousel-item {
+  position: relative !important;
+  min-width: 100% !important;
+  width: 100% !important;
+  height: 100% !important;
+  flex-shrink: 0 !important;
+  display: flex !important;
+  justify-content: center !important;
+  align-items: center !important;
+  overflow: hidden !important;
+  background: var(--surface) !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.carousel-item img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  display: block !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+/* Cards modernes */
+.card {
+  background: var(--background) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-lg) !important;
+  box-shadow: var(--shadow-md) !important;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  position: relative !important;
+  overflow: hidden !important;
+  margin: 16px 0 !important;
+  padding: 24px !important;
+}
+
+.card:hover {
+  transform: translateY(-4px) !important;
+  box-shadow: var(--shadow-lg) !important;
+}
+
+.card h2 {
+  color: var(--text) !important;
+  font-weight: 700 !important;
+  font-size: 20px !important;
+  margin: 0 0 16px 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+
+.card h3 {
+  color: var(--text) !important;
+  font-weight: 600 !important;
+  font-size: 16px !important;
+  margin: 0 0 12px 0 !important;
+}
+
+.card p {
+  color: var(--text-muted) !important;
+  font-size: 14px !important;
+  line-height: 1.6 !important;
+  margin: 0 0 16px 0 !important;
+}
+
+/* Actions circulaires */
+.circle-actions {
+  display: flex !important;
+  gap: 32px !important;
+  flex-wrap: wrap !important;
+  justify-content: center !important;
+  padding: 32px 24px !important;
+  margin: 24px 0 !important;
+}
+
+.circle-action {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 12px !important;
+  text-decoration: none !important;
+  color: var(--text) !important;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  position: relative !important;
+}
+
+.circle-action .icon {
+  width: 80px !important;
+  height: 80px !important;
+  background: linear-gradient(135deg, var(--surface), var(--border)) !important;
+  border: 2px solid var(--border) !important;
+  border-radius: var(--radius-lg) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-size: 32px !important;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  position: relative !important;
+  overflow: hidden !important;
+}
+
+.circle-action:hover .icon {
+  transform: translateY(-8px) scale(1.05) !important;
+  border-color: var(--primary) !important;
+  box-shadow: var(--shadow-lg) !important;
+  background: linear-gradient(135deg, var(--primary), var(--primary-light)) !important;
+  color: white !important;
+}
+
+.circle-action .label {
+  font-weight: 600 !important;
+  font-size: 14px !important;
+  color: var(--text) !important;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  text-align: center !important;
+}
+
+.circle-action:hover .label {
+  color: var(--primary) !important;
+  transform: translateY(-2px) !important;
+}
+
+/* Boutons modernes */
+.btn,
+button {
+  background: linear-gradient(135deg, var(--primary), var(--primary-light)) !important;
+  color: white !important;
+  border: none !important;
+  border-radius: var(--radius) !important;
+  padding: 12px 24px !important;
+  font-weight: 600 !important;
+  font-size: 14px !important;
+  cursor: pointer !important;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  position: relative !important;
+  overflow: hidden !important;
+  box-shadow: var(--shadow-md) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+
+.btn:hover,
+button:hover {
+  transform: translateY(-2px) !important;
+  box-shadow: var(--shadow-lg) !important;
+}
+
+.btn-success {
+  background: linear-gradient(135deg, var(--success), #059669) !important;
+}
+
+.btn-warning {
+  background: linear-gradient(135deg, var(--warning), #d97706) !important;
+}
+
+.btn-danger {
+  background: linear-gradient(135deg, var(--danger), #dc2626) !important;
+}
+
+/* Main content */
+.main-content {
+  background: var(--surface) !important;
+  min-height: calc(100vh - 80px) !important;
+  padding: 24px !important;
+}
+
+/* Formulaires */
+.form-control,
+input,
+textarea,
+select {
+  background: var(--background) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius) !important;
+  padding: 12px 16px !important;
+  font-size: 14px !important;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  color: var(--text) !important;
+  width: 100% !important;
+  margin: 8px 0 !important;
+}
+
+.form-control:focus,
+input:focus,
+textarea:focus,
+select:focus {
+  outline: none !important;
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 3px rgba(3, 2, 19, 0.1) !important;
+}
+
+/* Animations */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes slideInLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-30px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes slideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(30px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.fade-in {
+  animation: fadeIn 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.slide-in-left {
+  animation: slideInLeft 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.slide-in-right {
+  animation: slideInRight 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .navbar {
+    padding: 12px 16px !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+  }
+  
+  .navbar-title h1 {
+    font-size: 20px !important;
+  }
+  
+  .circle-actions {
+    gap: 20px !important;
+    padding: 24px 16px !important;
+  }
+  
+  .circle-action .icon {
+    width: 60px !important;
+    height: 60px !important;
+    font-size: 24px !important;
+  }
+  
+  .main-content {
+    padding: 16px !important;
+  }
+  
+  .carousel-container {
+    height: 300px !important;
+    margin: 16px auto !important;
+  }
+}
+
+/* Scrollbar moderne */
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--surface);
+}
+
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(135deg, var(--primary), var(--primary-light));
+  border-radius: 4px;
+}
+
+/* Loading spinner */
+.loading-spinner {
+  width: 40px;
+  height: 40px;
+  border: 4px solid var(--border);
+  border-top: 4px solid var(--primary);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}

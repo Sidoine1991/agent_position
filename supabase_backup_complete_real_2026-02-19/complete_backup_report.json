@@ -1,0 +1,786 @@
+{
+  "backup_info": {
+    "date": "2026-02-19T16:15:53.462Z",
+    "version": "4.0.0",
+    "project": "Presence CCR-B",
+    "method": "complete_table_detection",
+    "description": "Détection et export de TOUTES les tables existantes"
+  },
+  "detection_statistics": {
+    "total_tables_found": 106,
+    "detection_methods_used": [
+      "information_schema",
+      "pg_tables",
+      "patterns",
+      "alphabetical"
+    ],
+    "tables_by_type": {
+      "application": 87,
+      "system": 19,
+      "supabase_auth": 0
+    }
+  },
+  "export_statistics": {
+    "total_tables_attempted": 106,
+    "successful_exports": 106,
+    "failed_exports": 0,
+    "total_records_exported": 2370,
+    "export_methods_used": [
+      "count_only",
+      "select_star"
+    ]
+  },
+  "all_tables_found": [
+    "access_logs",
+    "api_keys",
+    "api_logs",
+    "api_presences",
+    "api_projects",
+    "api_users",
+    "app_presences",
+    "app_projects",
+    "app_settings",
+    "app_users",
+    "archive",
+    "archive_presences",
+    "archive_projects",
+    "archive_users",
+    "attendance_records",
+    "audit_logs",
+    "audit_trails",
+    "auth_tokens",
+    "backup",
+    "backup_logs",
+    "backup_presences",
+    "backup_projects",
+    "backup_users",
+    "certifications",
+    "checkins",
+    "departments",
+    "document_categories",
+    "document_versions",
+    "documents",
+    "email_logs",
+    "equipment",
+    "equipment_assignments",
+    "error_logs",
+    "expense_reports",
+    "history",
+    "holidays",
+    "identities",
+    "incident_reports",
+    "incidents",
+    "invoices",
+    "leave_requests",
+    "locations",
+    "login_attempts",
+    "logs",
+    "maintenance_records",
+    "message_attachments",
+    "messages",
+    "mfa_challenges",
+    "mfa_factors",
+    "notifications",
+    "notifications_settings",
+    "old_users",
+    "overtime_records",
+    "password_resets",
+    "payments",
+    "performance_reviews",
+    "permissions",
+    "plannings",
+    "presence_data",
+    "presence_info",
+    "presence_settings",
+    "presence_validations",
+    "presences",
+    "project_data",
+    "project_info",
+    "project_members",
+    "project_milestones",
+    "project_phases",
+    "project_settings",
+    "projects",
+    "refresh_tokens",
+    "reports",
+    "role_permissions",
+    "safety_inspections",
+    "schema_migrations",
+    "session_logs",
+    "sessions",
+    "system_config",
+    "system_data",
+    "system_info",
+    "system_logs",
+    "system_settings",
+    "task_assignments",
+    "tasks",
+    "temp",
+    "temp_presences",
+    "temp_projects",
+    "temp_users",
+    "time_entries",
+    "training_records",
+    "user_activity",
+    "user_data",
+    "user_info",
+    "user_preferences",
+    "user_profiles",
+    "user_roles",
+    "user_sessions",
+    "user_settings",
+    "users",
+    "versions",
+    "web_presences",
+    "web_projects",
+    "web_settings",
+    "web_users",
+    "weekly_summaries",
+    "work_schedules"
+  ],
+  "successful_exports": [
+    {
+      "table": "access_logs",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "api_keys",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "api_logs",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "api_presences",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "api_projects",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "api_users",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "app_presences",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "app_projects",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "app_settings",
+      "records": 8,
+      "method": "select_star",
+      "success": true
+    },
+    {
+      "table": "app_users",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "archive",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "archive_presences",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "archive_projects",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "archive_users",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "attendance_records",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "audit_logs",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "audit_trails",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "auth_tokens",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "backup",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "backup_logs",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "backup_presences",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "backup_projects",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "backup_users",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "certifications",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "checkins",
+      "records": 1000,
+      "method": "select_star",
+      "success": true
+    },
+    {
+      "table": "departments",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "document_categories",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "document_versions",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "documents",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "email_logs",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "equipment",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "equipment_assignments",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "error_logs",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "expense_reports",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "history",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "holidays",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "identities",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "incident_reports",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "incidents",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "invoices",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "leave_requests",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "locations",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "login_attempts",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "logs",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "maintenance_records",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "message_attachments",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "messages",
+      "records": 44,
+      "method": "select_star",
+      "success": true
+    },
+    {
+      "table": "mfa_challenges",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "mfa_factors",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "notifications",
+      "records": 0,
+      "method": "select_star",
+      "success": true
+    },
+    {
+      "table": "notifications_settings",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "old_users",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "overtime_records",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "password_resets",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "payments",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "performance_reviews",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "permissions",
+      "records": 17,
+      "method": "select_star",
+      "success": true
+    },
+    {
+      "table": "plannings",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "presence_data",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "presence_info",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "presence_settings",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "presence_validations",
+      "records": 230,
+      "method": "select_star",
+      "success": true
+    },
+    {
+      "table": "presences",
+      "records": 1000,
+      "method": "select_star",
+      "success": true
+    },
+    {
+      "table": "project_data",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "project_info",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "project_members",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "project_milestones",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "project_phases",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "project_settings",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "projects",
+      "records": 0,
+      "method": "select_star",
+      "success": true
+    },
+    {
+      "table": "refresh_tokens",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "reports",
+      "records": 0,
+      "method": "select_star",
+      "success": true
+    },
+    {
+      "table": "role_permissions",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "safety_inspections",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "schema_migrations",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "session_logs",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "sessions",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "system_config",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "system_data",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "system_info",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "system_logs",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "system_settings",
+      "records": 10,
+      "method": "select_star",
+      "success": true
+    },
+    {
+      "table": "task_assignments",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "tasks",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "temp",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "temp_presences",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "temp_projects",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "temp_users",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "time_entries",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "training_records",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "user_activity",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "user_data",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "user_info",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "user_preferences",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "user_profiles",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "user_roles",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "user_sessions",
+      "records": 0,
+      "method": "select_star",
+      "success": true
+    },
+    {
+      "table": "user_settings",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "users",
+      "records": 61,
+      "method": "select_star",
+      "success": true
+    },
+    {
+      "table": "versions",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "web_presences",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "web_projects",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "web_settings",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "web_users",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "weekly_summaries",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    },
+    {
+      "table": "work_schedules",
+      "records": 0,
+      "method": "count_only",
+      "success": true
+    }
+  ],
+  "failed_exports": [],
+  "recommendations": [
+    "Vérifier les tables exportées avec 0 enregistrements",
+    "Consulter les logs pour les tables en erreur",
+    "Utiliser le script de migration pour recréer la structure",
+    "Tester l'import sur un environnement de développement"
+  ]
+}

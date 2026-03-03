@@ -1,0 +1,9 @@
+{
+  "table": "user_sessions",
+  "export_date": "2026-02-19T16:06:21.212Z",
+  "record_count": 0,
+  "data": [],
+  "export_method": "existing_table",
+  "backup_version": "3.0.0",
+  "export_success": true
+}

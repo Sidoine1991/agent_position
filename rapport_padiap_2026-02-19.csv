@@ -1,0 +1,17 @@
+ID,Nom,Email,Telephone,Role,Projet,Departement,Commune,Village,Inscription Validee,Code Verification,Date Inscription,Date Expiration,Total Presences,Presences Validees,Taux Validation Presence,Superviseur,Latitude,Longitude,Rayon Tolerance
+167,"BEHANZIN EMMANUEL CHANCEL SEGBEDJI","emmanuelchancel.behanzin@gmail.com","+22967307914","agent","PADIAP","5","35","2437",true,"N/A","19/02/2026","N/A",0,0,"0%","N/A",N/A,N/A,5000
+166,"AKOHONWE Dognon Jérôme ","akojerome084@gmail.com","+2290167819899","agent","PADIAP ","5","30","2061",true,"N/A","19/02/2026","N/A",0,0,"0%","N/A",N/A,N/A,5000
+165,"ODAH C.C. BLANCHE","catherineblanche9@gmail.com","+2290163635588","agent","PADIAP ","5","33","2418",true,"N/A","19/02/2026","N/A",0,0,"0%","N/A",24.8294,3.7401,500
+162,"Uriel Charbel A YEBADOKPO","ucadecholayebadokpo@gmail.com","+2290196017559","agent","PADIAP","11","71","4815",true,"N/A","19/02/2026","N/A",0,0,"0%","N/A",N/A,N/A,5000
+161,"LAWIN YÉTONDE JOSIANE ","lawinyetondejosiane@gmail.com","2290196593688","agent","PADIAP","5","34","2250",true,"N/A","19/02/2026","N/A",0,0,"0%","N/A",N/A,N/A,5000
+160,"AKPO Kodjori Irénée ","akpokodjoriirenee@gmail.com","+22994863212","agent","PADIAP","5","30","2061",true,"N/A","19/02/2026","N/A",0,0,"0%","N/A",8.2458,15354,4
+157,"Essoumba Aubine EDAH","edahessoumbaaubine@gmail.com","0194856032","agent","PADIAP ","5","34","2203",false,"363033","18/02/2026","19/02/2026",0,0,"0%","N/A",24,5,5
+156,"Bake Marie KASSO N'GOBI","kassongobibakemarie@gmail.com","0195337688","agent","PADIAP ","5","30","2073",true,"N/A","18/02/2026","N/A",0,0,"0%","N/A",13.0398,1.60428,5000
+155,"DAGAN SENANMI VICTOIRE SOLANGE ","victoriadagan1@gmail.com","+22960691428","agent","PADIAP ","5","32","2347",false,"638690","18/02/2026","19/02/2026",0,0,"0%","N/A",N/A,N/A,5000
+153,"TAMEGNON NOUWAGNON ARMAND ","armandtamegnon@gmail.com","0153505720","agent","PADIAP ","5","31","2172",true,"N/A","18/02/2026","N/A",0,0,"0%","N/A",N/A,N/A,5000
+152,"ASSOGBA Mireille ","mireilleassogba14@gmail.com","0191901635","agent","PADIAP ","11","71","4835",false,"781835","18/02/2026","20/02/2026",0,0,"0%","N/A",6.4969,2.6039,500
+151,"Roland Djego","djegorolandjane@gmail.com","+22967341417","agent","PADIAP","5","31","N/A",false,"660825","18/02/2026","20/02/2026",0,0,"0%","N/A",N/A,N/A,5000
+149,"MEDESSE KADLEC JUDICAEL ADIKPETO","kadlec1996@gmail.com","0167640626","agent","PADIAP ","5","33","2404",true,"N/A","18/02/2026","N/A",0,0,"0%","N/A",N/A,N/A,5000
+148,"DAHOU MAHOUGNON GLORIA ","gloriamahugnon6@gmail.com","+2290166387429","agent","PADIAP ","5","31","2139",true,"N/A","18/02/2026","N/A",0,0,"0%","N/A",N/A,N/A,5000
+147,"TOSSA ICOSSIAYE DARIUS RICARDO ","dariusricardo1996@gmail.com","0196602630","agent","Projet PADIAP ","5","33","2395",true,"N/A","18/02/2026","N/A",0,0,"0%","N/A",N/A,N/A,5000
+146,"HOUNDETE MARC ","houndete.marc@gmail.com","+2290166051103","agent","PADIAP ","5","32","2336",true,"N/A","18/02/2026","N/A",0,0,"0%","N/A",N/A,N/A,5000

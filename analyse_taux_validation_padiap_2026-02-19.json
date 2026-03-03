@@ -1,0 +1,159 @@
+{
+  "date_analyse": "2026-02-19T19:37:52.816Z",
+  "projet": "PADIAP",
+  "structure_attendue": {
+    "total_conseillers": 26,
+    "superviseurs": 2,
+    "agents": 24
+  },
+  "situation_actuelle": {
+    "total_inscrits": 17,
+    "superviseurs_inscrits": 1,
+    "agents_inscrits": 16
+  },
+  "validations": {
+    "superviseurs_valides": 1,
+    "agents_valides": 12,
+    "total_valides": 13
+  },
+  "taux_validation": {
+    "global": 50,
+    "superviseurs": 50,
+    "agents": 50
+  },
+  "manquants": {
+    "superviseurs_manquants": 1,
+    "agents_manquants": 8,
+    "total_manquants": 9
+  },
+  "djossou_fulbert": {
+    "nom": "DJOSSOU Akpodé Fulbert",
+    "email": "fulbccrb@gmail.com",
+    "role": "admin",
+    "valide": true,
+    "compte_comme_superviseur": true
+  },
+  "detail_superviseurs": [
+    {
+      "nom": "HOUNDETE JACQUE",
+      "email": "jachounde00@gmail.com",
+      "role": "admin",
+      "valide": true,
+      "date_inscription": "2025-12-18T14:28:34.300706+00:00"
+    }
+  ],
+  "detail_agents": [
+    {
+      "nom": "BEHANZIN EMMANUEL CHANCEL SEGBEDJI",
+      "email": "emmanuelchancel.behanzin@gmail.com",
+      "role": "agent",
+      "valide": true,
+      "date_inscription": "2026-02-19T17:16:30.8147+00:00"
+    },
+    {
+      "nom": "AKOHONWE Dognon Jérôme ",
+      "email": "akojerome084@gmail.com",
+      "role": "agent",
+      "valide": true,
+      "date_inscription": "2026-02-19T14:59:00.205061+00:00"
+    },
+    {
+      "nom": "ODAH C.C. BLANCHE",
+      "email": "catherineblanche9@gmail.com",
+      "role": "agent",
+      "valide": true,
+      "date_inscription": "2026-02-19T14:53:22.22872+00:00"
+    },
+    {
+      "nom": "Uriel Charbel A YEBADOKPO",
+      "email": "ucadecholayebadokpo@gmail.com",
+      "role": "agent",
+      "valide": true,
+      "date_inscription": "2026-02-19T14:42:11.907849+00:00"
+    },
+    {
+      "nom": "LAWIN YÉTONDE JOSIANE ",
+      "email": "lawinyetondejosiane@gmail.com",
+      "role": "agent",
+      "valide": true,
+      "date_inscription": "2026-02-19T08:18:46.044787+00:00"
+    },
+    {
+      "nom": "AKPO Kodjori Irénée ",
+      "email": "akpokodjoriirenee@gmail.com",
+      "role": "agent",
+      "valide": true,
+      "date_inscription": "2026-02-19T07:44:25.528552+00:00"
+    },
+    {
+      "nom": "Essoumba Aubine EDAH",
+      "email": "edahessoumbaaubine@gmail.com",
+      "role": "agent",
+      "valide": false,
+      "date_inscription": "2026-02-18T21:35:26.795466+00:00"
+    },
+    {
+      "nom": "Bake Marie KASSO N'GOBI",
+      "email": "kassongobibakemarie@gmail.com",
+      "role": "agent",
+      "valide": true,
+      "date_inscription": "2026-02-18T21:30:01.29247+00:00"
+    },
+    {
+      "nom": "DAGAN SENANMI VICTOIRE SOLANGE ",
+      "email": "victoriadagan1@gmail.com",
+      "role": "agent",
+      "valide": false,
+      "date_inscription": "2026-02-18T21:18:27.678605+00:00"
+    },
+    {
+      "nom": "TAMEGNON NOUWAGNON ARMAND ",
+      "email": "armandtamegnon@gmail.com",
+      "role": "agent",
+      "valide": true,
+      "date_inscription": "2026-02-18T20:56:35.901822+00:00"
+    },
+    {
+      "nom": "ASSOGBA Mireille ",
+      "email": "mireilleassogba14@gmail.com",
+      "role": "agent",
+      "valide": false,
+      "date_inscription": "2026-02-18T20:55:44.12915+00:00"
+    },
+    {
+      "nom": "Roland Djego",
+      "email": "djegorolandjane@gmail.com",
+      "role": "agent",
+      "valide": false,
+      "date_inscription": "2026-02-18T20:35:26.829535+00:00"
+    },
+    {
+      "nom": "MEDESSE KADLEC JUDICAEL ADIKPETO",
+      "email": "kadlec1996@gmail.com",
+      "role": "agent",
+      "valide": true,
+      "date_inscription": "2026-02-18T18:30:42.316301+00:00"
+    },
+    {
+      "nom": "DAHOU MAHOUGNON GLORIA ",
+      "email": "gloriamahugnon6@gmail.com",
+      "role": "agent",
+      "valide": true,
+      "date_inscription": "2026-02-18T18:23:23.90651+00:00"
+    },
+    {
+      "nom": "TOSSA ICOSSIAYE DARIUS RICARDO ",
+      "email": "dariusricardo1996@gmail.com",
+      "role": "agent",
+      "valide": true,
+      "date_inscription": "2026-02-18T17:24:53.089212+00:00"
+    },
+    {
+      "nom": "HOUNDETE MARC ",
+      "email": "houndete.marc@gmail.com",
+      "role": "agent",
+      "valide": true,
+      "date_inscription": "2026-02-18T16:55:30.993827+00:00"
+    }
+  ]
+}

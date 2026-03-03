@@ -1,0 +1,16 @@
+{
+  "name": "nettoyage-supabase",
+  "version": "1.0.0",
+  "description": "Script de nettoyage du bucket photos Supabase",
+  "main": "clean.js",
+  "scripts": {
+    "start": "node clean.js",
+    "clean": "node clean.js",
+    "delete": "node delete_bucket_files.js photos"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.86.0",
+    "dotenv": "^17.2.3"
+  }
+}
+

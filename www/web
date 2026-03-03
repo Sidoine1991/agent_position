@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CCR-B - Système de Présence et Suivi des Agents</title>
+    <meta name="description" content="Plateforme professionnelle de suivi de présence et gestion des agents CCR-B">
+    <link rel="icon" href="/Media/logo-ccrb.png">
+    <link rel="stylesheet" href="/professional-homepage.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="/web-config.js"></script>
+    <script src="/session-manager.js"></script>
+    <script src="/auth.js?v=2" defer></script>
+</head>
+<body>
+    <!-- Navigation professionnelle -->
+    <nav class="professional-nav">
+        <div class="nav-container">
+            <a href="#" class="nav-brand">
+                <div class="nav-logo">CCR</div>
+                <span>CCR-B</span>
+            </a>
+            
+            <div class="nav-menu">
+                <a href="#features" class="nav-link">Fonctionnalités</a>
+                <a href="#actions" class="nav-link">Services</a>
+                <a href="#contact" class="nav-link">Contact</a>
+                <a href="/web/index.html" class="nav-cta">Espace Agent</a>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Hero Section -->
+    <section class="hero-section">
+        <div class="hero-container">
+            <div class="hero-content animate-fade-in-up">
+                <h1>Suivi de Présence Intelligent pour les Agents CCR-B</h1>
+                <p>Plateforme moderne et professionnelle pour la gestion des présences, la planification des missions et le suivi en temps réel de vos équipes sur le terrain.</p>
+                
+                <div class="hero-buttons">
+                    <a href="/web/index.html" class="btn-primary">
+                        <i class="fas fa-user-check"></i>
+                        Accès Espace Agent
+                    </a>
+                    <a href="#features" class="btn-secondary">
+                        <i class="fas fa-play-circle"></i>
+                        Découvrir
+                    </a>
+                </div>
+            </div>
+            
+            <div class="hero-visual animate-fade-in-up">
+                <div class="hero-stats">
+                    <div class="stat-item">
+                        <div class="stat-number" data-count="500">0</div>
+                        <div class="stat-label">Agents Actifs</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-number" data-count="50">0</div>
+                        <div class="stat-label">Missions/Jour</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-number" data-count="99">0</div>
+                        <div class="stat-label">% Fiabilité</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-number" data-count="24">0</div>
+                        <div class="stat-label">Support 24/7</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Features Section -->
+    <section class="features-section" id="features">
+        <div class="section-header animate-fade-in-up">
+            <h2>Fonctionnalités Avancées</h2>
+            <p>Une solution complète adaptée aux besoins spécifiques de la gestion des agents sur le terrain</p>
+        </div>
+        
+        <div class="features-grid">
+            <div class="feature-card animate-fade-in-up">
+                <div class="feature-icon">
+                    <i class="fas fa-map-marker-alt"></i>
+                </div>
+                <h3>Géolocalisation Précise</h3>
+                <p>Suivi GPS en temps réel avec validation automatique de la présence sur site grâce à la géolocalisation avancée.</p>
+                <a href="#" class="feature-link">
+                    En savoir plus
+                    <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+            
+            <div class="feature-card animate-fade-in-up">
+                <div class="feature-icon">
+                    <i class="fas fa-camera"></i>
+                </div>
+                <h3>Preuve Photo</h3>
+                <p>Capture photo automatique avec horodatage et géolocalisation pour une validation irréfutable de la présence.</p>
+                <a href="#" class="feature-link">
+                    En savoir plus
+                    <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+            
+            <div class="feature-card animate-fade-in-up">
+                <div class="feature-icon">
+                    <i class="fas fa-calendar-alt"></i>
+                </div>
+                <h3>Planification Intelligente</h3>
+                <p>Gestion optimisée des plannings avec affectation automatique des missions et notification des agents.</p>
+                <a href="#" class="feature-link">
+                    En savoir plus
+                    <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+            
+            <div class="feature-card animate-fade-in-up">
+                <div class="feature-icon">
+                    <i class="fas fa-chart-line"></i>
+                </div>
+                <h3>Tableaux de Bord</h3>
+                <p>Analyses détaillées et rapports personnalisés pour une prise de décision éclairée en temps réel.</p>
+                <a href="#" class="feature-link">
+                    En savoir plus
+                    <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+            
+            <div class="feature-card animate-fade-in-up">
+                <div class="feature-icon">
+                    <i class="fas fa-mobile-alt"></i>
+                </div>
+                <h3>Application Mobile</h3>
+                <p>Interface mobile responsive et PWA pour un accès simplifié depuis n'importe quel appareil.</p>
+                <a href="#" class="feature-link">
+                    En savoir plus
+                    <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+            
+            <div class="feature-card animate-fade-in-up">
+                <div class="feature-icon">
+                    <i class="fas fa-shield-alt"></i>
+                </div>
+                <h3>Sécurité Maximale</h3>
+                <p>Données cryptées, authentification multi-facteurs et conformité RGPD pour protéger vos informations.</p>
+                <a href="#" class="feature-link">
+                    En savoir plus
+                    <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+        </div>
+    </section>
+
+    <!-- Actions Section -->
+    <section class="actions-section" id="actions">
+        <div class="section-header animate-fade-in-up">
+            <h2>Services Rapides</h2>
+            <p>Accédez rapidement aux fonctionnalités principales de la plateforme</p>
+        </div>
+        
+        <div class="actions-grid">
+            <a href="/web/index.html" class="action-card animate-fade-in-up">
+                <div class="action-icon">
+                    <i class="fas fa-user-check"></i>
+                </div>
+                <h3>Pointage</h3>
+                <p>Enregistrer votre présence rapidement avec validation GPS</p>
+            </a>
+            
+            <a href="/web/index.html#planning" class="action-card animate-fade-in-up">
+                <div class="action-icon">
+                    <i class="fas fa-calendar-check"></i>
+                </div>
+                <h3>Mes Missions</h3>
+                <p>Consulter et valider vos missions assignées</p>
+            </a>
+            
+            <a href="/web/index.html#activity" class="action-card animate-fade-in-up">
+                <div class="action-icon">
+                    <i class="fas fa-tasks"></i>
+                </div>
+                <h3>Activités</h3>
+                <p>Suivre l'historique de vos activités</p>
+            </a>
+            
+            <a href="/web/index.html#profile" class="action-card animate-fade-in-up">
+                <div class="action-icon">
+                    <i class="fas fa-user-cog"></i>
+                </div>
+                <h3>Profil</h3>
+                <p>Gérer vos informations personnelles</p>
+            </a>
+            
+            <a href="/web/index.html#reports" class="action-card animate-fade-in-up">
+                <div class="action-icon">
+                    <i class="fas fa-file-alt"></i>
+                </div>
+                <h3>Rapports</h3>
+                <p>Générer et consulter vos rapports</p>
+            </a>
+            
+            <a href="/web/index.html#support" class="action-card animate-fade-in-up">
+                <div class="action-icon">
+                    <i class="fas fa-headset"></i>
+                </div>
+                <h3>Support</h3>
+                <p>Contacter l'assistance technique</p>
+            </a>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <div class="footer-container">
+            <div class="footer-brand">
+                <h3>CCR-B</h3>
+                <p>Plateforme professionnelle de suivi de présence et gestion des agents. Solution moderne, sécurisée et performante pour optimiser vos opérations.</p>
+            </div>
+            
+            <div class="footer-links">
+                <h4>Services</h4>
+                <ul>
+                    <li><a href="#">Pointage GPS</a></li>
+                    <li><a href="#">Planification</a></li>
+                    <li><a href="#">Rapports</a></li>
+                    <li><a href="#">Analytiques</a></li>
+                </ul>
+            </div>
+            
+            <div class="footer-links">
+                <h4>Support</h4>
+                <ul>
+                    <li><a href="#">Documentation</a></li>
+                    <li><a href="#">Tutoriels</a></li>
+                    <li><a href="#">FAQ</a></li>
+                    <li><a href="#">Contact</a></li>
+                </ul>
+            </div>
+            
+            <div class="footer-links">
+                <h4>Légal</h4>
+                <ul>
+                    <li><a href="#">Mentions légales</a></li>
+                    <li><a href="#">Politique de confidentialité</a></li>
+                    <li><a href="#">CGU</a></li>
+                    <li><a href="#">RGPD</a></li>
+                </ul>
+            </div>
+        </div>
+        
+        <div class="footer-bottom">
+            <p>&copy; 2024 CCR-B. Tous droits réservés. | Plateforme de gestion de présence professionnelle</p>
+        </div>
+    </footer>
+
+    <script>
+        // Animations au scroll
+        const observerOptions = {
+            threshold: 0.1,
+            rootMargin: '0px 0px -50px 0px'
+        };
+
+        const observer = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    entry.target.classList.add('animate-fade-in-up');
+                }
+            });
+        }, observerOptions);
+
+        // Observer les éléments
+        document.querySelectorAll('.feature-card, .action-card, .section-header').forEach(el => {
+            observer.observe(el);
+        });
+
+        // Animation des compteurs
+        const animateCounter = (element) => {
+            const target = parseInt(element.dataset.count);
+            const duration = 2000;
+            const step = target / (duration / 16);
+            let current = 0;
+
+            const timer = setInterval(() => {
+                current += step;
+                if (current >= target) {
+                    current = target;
+                    clearInterval(timer);
+                }
+                element.textContent = Math.floor(current);
+            }, 16);
+        };
+
+        // Observer les compteurs
+        const counterObserver = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting && !entry.target.classList.contains('animated')) {
+                    entry.target.classList.add('animated');
+                    animateCounter(entry.target);
+                }
+            });
+        }, { threshold: 0.5 });
+
+        document.querySelectorAll('.stat-number').forEach(el => {
+            counterObserver.observe(el);
+        });
+
+        // Smooth scroll
+        document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+            anchor.addEventListener('click', function (e) {
+                e.preventDefault();
+                const target = document.querySelector(this.getAttribute('href'));
+                if (target) {
+                    target.scrollIntoView({
+                        behavior: 'smooth',
+                        block: 'start'
+                    });
+                }
+            });
+        });
+
+        // Navigation active state
+        const sections = document.querySelectorAll('section[id]');
+        const navLinks = document.querySelectorAll('.nav-link[href^="#"]');
+
+        window.addEventListener('scroll', () => {
+            let current = '';
+            sections.forEach(section => {
+                const sectionTop = section.offsetTop;
+                const sectionHeight = section.clientHeight;
+                if (scrollY >= (sectionTop - 200)) {
+                    current = section.getAttribute('id');
+                }
+            });
+
+            navLinks.forEach(link => {
+                link.classList.remove('active');
+                if (link.getAttribute('href') === `#${current}`) {
+                    link.classList.add('active');
+                }
+            });
+        });
+
+        // Vérifier l'authentification
+        document.addEventListener('DOMContentLoaded', function() {
+            const token = localStorage.getItem('jwt');
+            const agentLinks = document.querySelectorAll('a[href="/web/index.html"]');
+            
+            agentLinks.forEach(link => {
+                if (token) {
+                    link.textContent = 'Espace Agent';
+                    link.href = '/web/index.html';
+                } else {
+                    link.textContent = 'Connexion';
+                    link.href = '/web/index.html';
+                }
+            });
+        });
+    </script>
+</body>
+</html>

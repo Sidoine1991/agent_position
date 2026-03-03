@@ -1,0 +1,566 @@
+{
+  "date_rapport": "2026-02-19T18:59:37.169Z",
+  "projet": "PADIAP",
+  "statistiques_generales": {
+    "total_agents_padiap": 16,
+    "agents_valides": 12,
+    "agents_en_attente": 4,
+    "taux_validation": "75.0"
+  },
+  "details_agents": [
+    {
+      "id": 167,
+      "nom": "BEHANZIN EMMANUEL CHANCEL SEGBEDJI",
+      "email": "emmanuelchancel.behanzin@gmail.com",
+      "telephone": "+22967307914",
+      "role": "agent",
+      "projet": "PADIAP",
+      "departement": "5",
+      "commune": "35",
+      "village": "2437",
+      "inscription_validee": true,
+      "code_verification": "N/A",
+      "date_inscription": "19/02/2026",
+      "date_expiration_code": "N/A",
+      "statistiques_presence": {
+        "total_presences": 0,
+        "presences_validees": 0,
+        "taux_validation_presence": "0%",
+        "premiere_presence": "N/A",
+        "derniere_presence": "N/A"
+      },
+      "superviseur": "N/A",
+      "coordonnees_gps": {
+        "latitude": "N/A",
+        "longitude": "N/A",
+        "rayon_tolerance": 5000
+      }
+    },
+    {
+      "id": 166,
+      "nom": "AKOHONWE Dognon Jérôme ",
+      "email": "akojerome084@gmail.com",
+      "telephone": "+2290167819899",
+      "role": "agent",
+      "projet": "PADIAP ",
+      "departement": "5",
+      "commune": "30",
+      "village": "2061",
+      "inscription_validee": true,
+      "code_verification": "N/A",
+      "date_inscription": "19/02/2026",
+      "date_expiration_code": "N/A",
+      "statistiques_presence": {
+        "total_presences": 0,
+        "presences_validees": 0,
+        "taux_validation_presence": "0%",
+        "premiere_presence": "N/A",
+        "derniere_presence": "N/A"
+      },
+      "superviseur": "N/A",
+      "coordonnees_gps": {
+        "latitude": "N/A",
+        "longitude": "N/A",
+        "rayon_tolerance": 5000
+      }
+    },
+    {
+      "id": 165,
+      "nom": "ODAH C.C. BLANCHE",
+      "email": "catherineblanche9@gmail.com",
+      "telephone": "+2290163635588",
+      "role": "agent",
+      "projet": "PADIAP ",
+      "departement": "5",
+      "commune": "33",
+      "village": "2418",
+      "inscription_validee": true,
+      "code_verification": "N/A",
+      "date_inscription": "19/02/2026",
+      "date_expiration_code": "N/A",
+      "statistiques_presence": {
+        "total_presences": 0,
+        "presences_validees": 0,
+        "taux_validation_presence": "0%",
+        "premiere_presence": "N/A",
+        "derniere_presence": "N/A"
+      },
+      "superviseur": "N/A",
+      "coordonnees_gps": {
+        "latitude": 24.8294,
+        "longitude": 3.7401,
+        "rayon_tolerance": 500
+      }
+    },
+    {
+      "id": 162,
+      "nom": "Uriel Charbel A YEBADOKPO",
+      "email": "ucadecholayebadokpo@gmail.com",
+      "telephone": "+2290196017559",
+      "role": "agent",
+      "projet": "PADIAP",
+      "departement": "11",
+      "commune": "71",
+      "village": "4815",
+      "inscription_validee": true,
+      "code_verification": "N/A",
+      "date_inscription": "19/02/2026",
+      "date_expiration_code": "N/A",
+      "statistiques_presence": {
+        "total_presences": 0,
+        "presences_validees": 0,
+        "taux_validation_presence": "0%",
+        "premiere_presence": "N/A",
+        "derniere_presence": "N/A"
+      },
+      "superviseur": "N/A",
+      "coordonnees_gps": {
+        "latitude": "N/A",
+        "longitude": "N/A",
+        "rayon_tolerance": 5000
+      }
+    },
+    {
+      "id": 161,
+      "nom": "LAWIN YÉTONDE JOSIANE ",
+      "email": "lawinyetondejosiane@gmail.com",
+      "telephone": "2290196593688",
+      "role": "agent",
+      "projet": "PADIAP",
+      "departement": "5",
+      "commune": "34",
+      "village": "2250",
+      "inscription_validee": true,
+      "code_verification": "N/A",
+      "date_inscription": "19/02/2026",
+      "date_expiration_code": "N/A",
+      "statistiques_presence": {
+        "total_presences": 0,
+        "presences_validees": 0,
+        "taux_validation_presence": "0%",
+        "premiere_presence": "N/A",
+        "derniere_presence": "N/A"
+      },
+      "superviseur": "N/A",
+      "coordonnees_gps": {
+        "latitude": "N/A",
+        "longitude": "N/A",
+        "rayon_tolerance": 5000
+      }
+    },
+    {
+      "id": 160,
+      "nom": "AKPO Kodjori Irénée ",
+      "email": "akpokodjoriirenee@gmail.com",
+      "telephone": "+22994863212",
+      "role": "agent",
+      "projet": "PADIAP",
+      "departement": "5",
+      "commune": "30",
+      "village": "2061",
+      "inscription_validee": true,
+      "code_verification": "N/A",
+      "date_inscription": "19/02/2026",
+      "date_expiration_code": "N/A",
+      "statistiques_presence": {
+        "total_presences": 0,
+        "presences_validees": 0,
+        "taux_validation_presence": "0%",
+        "premiere_presence": "N/A",
+        "derniere_presence": "N/A"
+      },
+      "superviseur": "N/A",
+      "coordonnees_gps": {
+        "latitude": 8.2458,
+        "longitude": 15354,
+        "rayon_tolerance": 4
+      }
+    },
+    {
+      "id": 157,
+      "nom": "Essoumba Aubine EDAH",
+      "email": "edahessoumbaaubine@gmail.com",
+      "telephone": "0194856032",
+      "role": "agent",
+      "projet": "PADIAP ",
+      "departement": "5",
+      "commune": "34",
+      "village": "2203",
+      "inscription_validee": false,
+      "code_verification": "363033",
+      "date_inscription": "18/02/2026",
+      "date_expiration_code": "19/02/2026",
+      "statistiques_presence": {
+        "total_presences": 0,
+        "presences_validees": 0,
+        "taux_validation_presence": "0%",
+        "premiere_presence": "N/A",
+        "derniere_presence": "N/A"
+      },
+      "superviseur": "N/A",
+      "coordonnees_gps": {
+        "latitude": 24,
+        "longitude": 5,
+        "rayon_tolerance": 5
+      }
+    },
+    {
+      "id": 156,
+      "nom": "Bake Marie KASSO N'GOBI",
+      "email": "kassongobibakemarie@gmail.com",
+      "telephone": "0195337688",
+      "role": "agent",
+      "projet": "PADIAP ",
+      "departement": "5",
+      "commune": "30",
+      "village": "2073",
+      "inscription_validee": true,
+      "code_verification": "N/A",
+      "date_inscription": "18/02/2026",
+      "date_expiration_code": "N/A",
+      "statistiques_presence": {
+        "total_presences": 0,
+        "presences_validees": 0,
+        "taux_validation_presence": "0%",
+        "premiere_presence": "N/A",
+        "derniere_presence": "N/A"
+      },
+      "superviseur": "N/A",
+      "coordonnees_gps": {
+        "latitude": 13.0398,
+        "longitude": 1.60428,
+        "rayon_tolerance": 5000
+      }
+    },
+    {
+      "id": 155,
+      "nom": "DAGAN SENANMI VICTOIRE SOLANGE ",
+      "email": "victoriadagan1@gmail.com",
+      "telephone": "+22960691428",
+      "role": "agent",
+      "projet": "PADIAP ",
+      "departement": "5",
+      "commune": "32",
+      "village": "2347",
+      "inscription_validee": false,
+      "code_verification": "638690",
+      "date_inscription": "18/02/2026",
+      "date_expiration_code": "19/02/2026",
+      "statistiques_presence": {
+        "total_presences": 0,
+        "presences_validees": 0,
+        "taux_validation_presence": "0%",
+        "premiere_presence": "N/A",
+        "derniere_presence": "N/A"
+      },
+      "superviseur": "N/A",
+      "coordonnees_gps": {
+        "latitude": "N/A",
+        "longitude": "N/A",
+        "rayon_tolerance": 5000
+      }
+    },
+    {
+      "id": 153,
+      "nom": "TAMEGNON NOUWAGNON ARMAND ",
+      "email": "armandtamegnon@gmail.com",
+      "telephone": "0153505720",
+      "role": "agent",
+      "projet": "PADIAP ",
+      "departement": "5",
+      "commune": "31",
+      "village": "2172",
+      "inscription_validee": true,
+      "code_verification": "N/A",
+      "date_inscription": "18/02/2026",
+      "date_expiration_code": "N/A",
+      "statistiques_presence": {
+        "total_presences": 0,
+        "presences_validees": 0,
+        "taux_validation_presence": "0%",
+        "premiere_presence": "N/A",
+        "derniere_presence": "N/A"
+      },
+      "superviseur": "N/A",
+      "coordonnees_gps": {
+        "latitude": "N/A",
+        "longitude": "N/A",
+        "rayon_tolerance": 5000
+      }
+    },
+    {
+      "id": 152,
+      "nom": "ASSOGBA Mireille ",
+      "email": "mireilleassogba14@gmail.com",
+      "telephone": "0191901635",
+      "role": "agent",
+      "projet": "PADIAP ",
+      "departement": "11",
+      "commune": "71",
+      "village": "4835",
+      "inscription_validee": false,
+      "code_verification": "781835",
+      "date_inscription": "18/02/2026",
+      "date_expiration_code": "20/02/2026",
+      "statistiques_presence": {
+        "total_presences": 0,
+        "presences_validees": 0,
+        "taux_validation_presence": "0%",
+        "premiere_presence": "N/A",
+        "derniere_presence": "N/A"
+      },
+      "superviseur": "N/A",
+      "coordonnees_gps": {
+        "latitude": 6.4969,
+        "longitude": 2.6039,
+        "rayon_tolerance": 500
+      }
+    },
+    {
+      "id": 151,
+      "nom": "Roland Djego",
+      "email": "djegorolandjane@gmail.com",
+      "telephone": "+22967341417",
+      "role": "agent",
+      "projet": "PADIAP",
+      "departement": "5",
+      "commune": "31",
+      "village": "N/A",
+      "inscription_validee": false,
+      "code_verification": "660825",
+      "date_inscription": "18/02/2026",
+      "date_expiration_code": "20/02/2026",
+      "statistiques_presence": {
+        "total_presences": 0,
+        "presences_validees": 0,
+        "taux_validation_presence": "0%",
+        "premiere_presence": "N/A",
+        "derniere_presence": "N/A"
+      },
+      "superviseur": "N/A",
+      "coordonnees_gps": {
+        "latitude": "N/A",
+        "longitude": "N/A",
+        "rayon_tolerance": 5000
+      }
+    },
+    {
+      "id": 149,
+      "nom": "MEDESSE KADLEC JUDICAEL ADIKPETO",
+      "email": "kadlec1996@gmail.com",
+      "telephone": "0167640626",
+      "role": "agent",
+      "projet": "PADIAP ",
+      "departement": "5",
+      "commune": "33",
+      "village": "2404",
+      "inscription_validee": true,
+      "code_verification": "N/A",
+      "date_inscription": "18/02/2026",
+      "date_expiration_code": "N/A",
+      "statistiques_presence": {
+        "total_presences": 0,
+        "presences_validees": 0,
+        "taux_validation_presence": "0%",
+        "premiere_presence": "N/A",
+        "derniere_presence": "N/A"
+      },
+      "superviseur": "N/A",
+      "coordonnees_gps": {
+        "latitude": "N/A",
+        "longitude": "N/A",
+        "rayon_tolerance": 5000
+      }
+    },
+    {
+      "id": 148,
+      "nom": "DAHOU MAHOUGNON GLORIA ",
+      "email": "gloriamahugnon6@gmail.com",
+      "telephone": "+2290166387429",
+      "role": "agent",
+      "projet": "PADIAP ",
+      "departement": "5",
+      "commune": "31",
+      "village": "2139",
+      "inscription_validee": true,
+      "code_verification": "N/A",
+      "date_inscription": "18/02/2026",
+      "date_expiration_code": "N/A",
+      "statistiques_presence": {
+        "total_presences": 0,
+        "presences_validees": 0,
+        "taux_validation_presence": "0%",
+        "premiere_presence": "N/A",
+        "derniere_presence": "N/A"
+      },
+      "superviseur": "N/A",
+      "coordonnees_gps": {
+        "latitude": "N/A",
+        "longitude": "N/A",
+        "rayon_tolerance": 5000
+      }
+    },
+    {
+      "id": 147,
+      "nom": "TOSSA ICOSSIAYE DARIUS RICARDO ",
+      "email": "dariusricardo1996@gmail.com",
+      "telephone": "0196602630",
+      "role": "agent",
+      "projet": "Projet PADIAP ",
+      "departement": "5",
+      "commune": "33",
+      "village": "2395",
+      "inscription_validee": true,
+      "code_verification": "N/A",
+      "date_inscription": "18/02/2026",
+      "date_expiration_code": "N/A",
+      "statistiques_presence": {
+        "total_presences": 0,
+        "presences_validees": 0,
+        "taux_validation_presence": "0%",
+        "premiere_presence": "N/A",
+        "derniere_presence": "N/A"
+      },
+      "superviseur": "N/A",
+      "coordonnees_gps": {
+        "latitude": "N/A",
+        "longitude": "N/A",
+        "rayon_tolerance": 5000
+      }
+    },
+    {
+      "id": 146,
+      "nom": "HOUNDETE MARC ",
+      "email": "houndete.marc@gmail.com",
+      "telephone": "+2290166051103",
+      "role": "agent",
+      "projet": "PADIAP ",
+      "departement": "5",
+      "commune": "32",
+      "village": "2336",
+      "inscription_validee": true,
+      "code_verification": "N/A",
+      "date_inscription": "18/02/2026",
+      "date_expiration_code": "N/A",
+      "statistiques_presence": {
+        "total_presences": 0,
+        "presences_validees": 0,
+        "taux_validation_presence": "0%",
+        "premiere_presence": "N/A",
+        "derniere_presence": "N/A"
+      },
+      "superviseur": "N/A",
+      "coordonnees_gps": {
+        "latitude": "N/A",
+        "longitude": "N/A",
+        "rayon_tolerance": 5000
+      }
+    }
+  ],
+  "resume_par_statut": {
+    "agents_complets_inscrits": [
+      {
+        "nom": "BEHANZIN EMMANUEL CHANCEL SEGBEDJI",
+        "email": "emmanuelchancel.behanzin@gmail.com",
+        "date_validation": "2026-02-19T17:16:30.8147+00:00",
+        "projet": "PADIAP"
+      },
+      {
+        "nom": "AKOHONWE Dognon Jérôme ",
+        "email": "akojerome084@gmail.com",
+        "date_validation": "2026-02-19T14:59:00.205061+00:00",
+        "projet": "PADIAP "
+      },
+      {
+        "nom": "ODAH C.C. BLANCHE",
+        "email": "catherineblanche9@gmail.com",
+        "date_validation": "2026-02-19T14:53:22.22872+00:00",
+        "projet": "PADIAP "
+      },
+      {
+        "nom": "Uriel Charbel A YEBADOKPO",
+        "email": "ucadecholayebadokpo@gmail.com",
+        "date_validation": "2026-02-19T14:42:11.907849+00:00",
+        "projet": "PADIAP"
+      },
+      {
+        "nom": "LAWIN YÉTONDE JOSIANE ",
+        "email": "lawinyetondejosiane@gmail.com",
+        "date_validation": "2026-02-19T08:18:46.044787+00:00",
+        "projet": "PADIAP"
+      },
+      {
+        "nom": "AKPO Kodjori Irénée ",
+        "email": "akpokodjoriirenee@gmail.com",
+        "date_validation": "2026-02-19T07:44:25.528552+00:00",
+        "projet": "PADIAP"
+      },
+      {
+        "nom": "Bake Marie KASSO N'GOBI",
+        "email": "kassongobibakemarie@gmail.com",
+        "date_validation": "2026-02-18T21:30:01.29247+00:00",
+        "projet": "PADIAP "
+      },
+      {
+        "nom": "TAMEGNON NOUWAGNON ARMAND ",
+        "email": "armandtamegnon@gmail.com",
+        "date_validation": "2026-02-18T20:56:35.901822+00:00",
+        "projet": "PADIAP "
+      },
+      {
+        "nom": "MEDESSE KADLEC JUDICAEL ADIKPETO",
+        "email": "kadlec1996@gmail.com",
+        "date_validation": "2026-02-18T18:30:42.316301+00:00",
+        "projet": "PADIAP "
+      },
+      {
+        "nom": "DAHOU MAHOUGNON GLORIA ",
+        "email": "gloriamahugnon6@gmail.com",
+        "date_validation": "2026-02-18T18:23:23.90651+00:00",
+        "projet": "PADIAP "
+      },
+      {
+        "nom": "TOSSA ICOSSIAYE DARIUS RICARDO ",
+        "email": "dariusricardo1996@gmail.com",
+        "date_validation": "2026-02-18T17:24:53.089212+00:00",
+        "projet": "Projet PADIAP "
+      },
+      {
+        "nom": "HOUNDETE MARC ",
+        "email": "houndete.marc@gmail.com",
+        "date_validation": "2026-02-18T16:55:30.993827+00:00",
+        "projet": "PADIAP "
+      }
+    ],
+    "agents_en_attente_validation": [
+      {
+        "nom": "Essoumba Aubine EDAH",
+        "email": "edahessoumbaaubine@gmail.com",
+        "date_inscription": "2026-02-18T21:35:26.795466+00:00",
+        "code_envoye": "Oui",
+        "projet": "PADIAP "
+      },
+      {
+        "nom": "DAGAN SENANMI VICTOIRE SOLANGE ",
+        "email": "victoriadagan1@gmail.com",
+        "date_inscription": "2026-02-18T21:18:27.678605+00:00",
+        "code_envoye": "Oui",
+        "projet": "PADIAP "
+      },
+      {
+        "nom": "ASSOGBA Mireille ",
+        "email": "mireilleassogba14@gmail.com",
+        "date_inscription": "2026-02-18T20:55:44.12915+00:00",
+        "code_envoye": "Oui",
+        "projet": "PADIAP "
+      },
+      {
+        "nom": "Roland Djego",
+        "email": "djegorolandjane@gmail.com",
+        "date_inscription": "2026-02-18T20:35:26.829535+00:00",
+        "code_envoye": "Oui",
+        "projet": "PADIAP"
+      }
+    ]
+  }
+}

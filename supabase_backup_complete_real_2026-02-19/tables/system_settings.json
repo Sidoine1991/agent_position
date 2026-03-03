@@ -1,0 +1,133 @@
+{
+  "table": "system_settings",
+  "export_date": "2026-02-19T16:15:26.680Z",
+  "record_count": 10,
+  "data": [
+    {
+      "id": 1,
+      "category": "general",
+      "key": "organization_name",
+      "value": {
+        "value": "CCRB"
+      },
+      "description": "Nom de l'organisation",
+      "is_public": true,
+      "created_at": "2025-09-28T15:26:49.766468+00:00",
+      "updated_at": "2025-09-28T15:26:49.766468+00:00"
+    },
+    {
+      "id": 2,
+      "category": "general",
+      "key": "timezone",
+      "value": {
+        "value": "Africa/Porto-Novo"
+      },
+      "description": "Fuseau horaire par défaut",
+      "is_public": true,
+      "created_at": "2025-09-28T15:26:49.766468+00:00",
+      "updated_at": "2025-09-28T15:26:49.766468+00:00"
+    },
+    {
+      "id": 3,
+      "category": "work",
+      "key": "work_hours",
+      "value": {
+        "end": "17:00",
+        "start": "08:00"
+      },
+      "description": "Heures de travail par défaut",
+      "is_public": true,
+      "created_at": "2025-09-28T15:26:49.766468+00:00",
+      "updated_at": "2025-09-28T15:26:49.766468+00:00"
+    },
+    {
+      "id": 4,
+      "category": "work",
+      "key": "tolerance_minutes",
+      "value": {
+        "value": 15
+      },
+      "description": "Tolérance de retard en minutes",
+      "is_public": true,
+      "created_at": "2025-09-28T15:26:49.766468+00:00",
+      "updated_at": "2025-09-28T15:26:49.766468+00:00"
+    },
+    {
+      "id": 5,
+      "category": "work",
+      "key": "auto_checkout",
+      "value": {
+        "enabled": true
+      },
+      "description": "Déconnexion automatique en fin de journée",
+      "is_public": true,
+      "created_at": "2025-09-28T15:26:49.766468+00:00",
+      "updated_at": "2025-09-28T15:26:49.766468+00:00"
+    },
+    {
+      "id": 6,
+      "category": "geolocation",
+      "key": "geolocation_required",
+      "value": {
+        "enabled": true
+      },
+      "description": "Géolocalisation obligatoire pour marquer la présence",
+      "is_public": true,
+      "created_at": "2025-09-28T15:26:49.766468+00:00",
+      "updated_at": "2025-09-28T15:26:49.766468+00:00"
+    },
+    {
+      "id": 7,
+      "category": "geolocation",
+      "key": "default_coordinates",
+      "value": {
+        "latitude": 6.4969,
+        "longitude": 2.6036
+      },
+      "description": "Coordonnées par défaut (Porto-Novo)",
+      "is_public": true,
+      "created_at": "2025-09-28T15:26:49.766468+00:00",
+      "updated_at": "2025-09-28T15:26:49.766468+00:00"
+    },
+    {
+      "id": 8,
+      "category": "notifications",
+      "key": "email_notifications",
+      "value": {
+        "enabled": true
+      },
+      "description": "Notifications par email activées",
+      "is_public": true,
+      "created_at": "2025-09-28T15:26:49.766468+00:00",
+      "updated_at": "2025-09-28T15:26:49.766468+00:00"
+    },
+    {
+      "id": 9,
+      "category": "notifications",
+      "key": "push_notifications",
+      "value": {
+        "enabled": true
+      },
+      "description": "Notifications push activées",
+      "is_public": true,
+      "created_at": "2025-09-28T15:26:49.766468+00:00",
+      "updated_at": "2025-09-28T15:26:49.766468+00:00"
+    },
+    {
+      "id": 10,
+      "category": "notifications",
+      "key": "reminder_time",
+      "value": {
+        "time": "08:30"
+      },
+      "description": "Heure de rappel quotidien",
+      "is_public": true,
+      "created_at": "2025-09-28T15:26:49.766468+00:00",
+      "updated_at": "2025-09-28T15:26:49.766468+00:00"
+    }
+  ],
+  "export_method": "select_star",
+  "backup_version": "4.0.0",
+  "export_success": true,
+  "export_attempts": 1
+}

@@ -1,0 +1,20 @@
+Subject: Request for temporary API access to clean up storage quota violation
+
+Hello Supabase Support,
+
+I have identified that my 'photos' bucket is 2.8GB, which exceeds the 1GB free tier limit. I have prepared a cleanup script to delete the files, but the API is currently restricted and prevents me from LISTING the files to delete them due to the quota hard-lock.
+
+The error message I receive is:
+"Service for this project is restricted due to the following violations: exceed_storage_size_quota"
+
+I have the cleanup script ready and tested. It uses the SERVICE_ROLE_KEY and will delete files in batches of 100. However, I cannot proceed because the API blocks the list operation.
+
+Could you please enable API access for 1 hour so I can run my cleanup script? I cannot afford the Pro plan at this time, and I need to resolve this quota violation to restore service.
+
+My project URL: https://eoamsmtdspedumjmmeui.supabase.co
+Bucket to clean: photos
+
+Thank you for your assistance.
+
+Best regards
+

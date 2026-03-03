@@ -1,0 +1,288 @@
+/* ===== FIX MODERN UI - CCRB (CORRECTION DES CONFLITS) ===== */
+
+/* Réinitialisation sélective pour éviter les conflits */
+.navbar {
+  background: var(--background, #ffffff) !important;
+  border-bottom: 1px solid var(--border, #e5e7eb) !important;
+  box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1) !important;
+  backdrop-filter: blur(12px);
+  border-radius: 0 0 var(--radius-2xl, 16px) var(--radius-2xl, 16px) !important;
+  margin: 0 !important;
+  padding: 16px 24px !important;
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 1000 !important;
+}
+
+/* Correction du titre navbar */
+.navbar-title h1 {
+  background: linear-gradient(135deg, #030213, #1e40af) !important;
+  -webkit-background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+  background-clip: text !important;
+  font-weight: 700 !important;
+  font-size: 24px !important;
+  color: transparent !important;
+}
+
+.navbar-subtitle {
+  color: var(--muted-foreground, #717182) !important;
+  font-weight: 500 !important;
+}
+
+/* Amélioration des liens navbar */
+.navbar-link {
+  background: var(--accent, #e9ebef) !important;
+  border: 1px solid var(--border, #e5e7eb) !important;
+  border-radius: var(--radius-lg, 8px) !important;
+  color: var(--foreground, #030213) !important;
+  padding: 12px 20px !important;
+  font-weight: 500 !important;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  position: relative;
+  overflow: hidden;
+  text-decoration: none !important;
+}
+
+.navbar-link:hover {
+  background: var(--primary, #030213) !important;
+  color: var(--primary-foreground, #ffffff) !important;
+  transform: translateY(-2px) !important;
+  box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1) !important;
+}
+
+.navbar-link-active {
+  background: var(--primary, #030213) !important;
+  color: var(--primary-foreground, #ffffff) !important;
+  box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1) !important;
+}
+
+/* Correction du carousel */
+.carousel-container {
+  position: relative !important;
+  width: 100% !important;
+  max-width: 800px !important;
+  height: 500px !important;
+  margin: 20px auto !important;
+  overflow: hidden !important;
+  border-radius: var(--radius-2xl, 16px) !important;
+  box-shadow: 0 10px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1) !important;
+  background: var(--background, #ffffff) !important;
+  border: 1px solid var(--border, #e5e7eb) !important;
+  display: flex !important;
+  justify-content: center !important;
+  align-items: center !important;
+}
+
+/* Correction des cards */
+.card {
+  background: var(--background, #ffffff) !important;
+  border: 1px solid var(--border, #e5e7eb) !important;
+  border-radius: var(--radius-2xl, 16px) !important;
+  box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1) !important;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  position: relative !important;
+  overflow: hidden !important;
+}
+
+.card:hover {
+  transform: translateY(-4px) !important;
+  box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1) !important;
+}
+
+.card h2 {
+  color: var(--foreground, #030213) !important;
+  font-weight: 700 !important;
+  margin-bottom: 16px !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+
+/* Correction des actions circulaires */
+.circle-actions {
+  display: flex !important;
+  gap: 24px !important;
+  flex-wrap: wrap !important;
+  justify-content: center !important;
+  padding: 32px !important;
+}
+
+.circle-action {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 12px !important;
+  text-decoration: none !important;
+  color: var(--foreground, #030213) !important;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  position: relative !important;
+}
+
+.circle-action .icon {
+  width: 80px !important;
+  height: 80px !important;
+  background: linear-gradient(135deg, var(--accent, #e9ebef), var(--secondary, #f3f3f5)) !important;
+  border: 2px solid var(--border, #e5e7eb) !important;
+  border-radius: var(--radius-2xl, 16px) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-size: 32px !important;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  position: relative !important;
+  overflow: hidden !important;
+}
+
+.circle-action:hover .icon {
+  transform: translateY(-8px) scale(1.1) !important;
+  border-color: var(--primary, #030213) !important;
+  box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1) !important;
+  color: var(--primary-foreground, #ffffff) !important;
+  background: linear-gradient(135deg, var(--primary, #030213), #1e40af) !important;
+}
+
+.circle-action .label {
+  font-weight: 600 !important;
+  font-size: 14px !important;
+  color: var(--foreground, #030213) !important;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+.circle-action:hover .label {
+  color: var(--primary, #030213) !important;
+  transform: translateY(-2px) !important;
+}
+
+/* Correction des boutons */
+.btn, button {
+  background: linear-gradient(135deg, var(--primary, #030213), #1e40af) !important;
+  color: var(--primary-foreground, #ffffff) !important;
+  border: none !important;
+  border-radius: var(--radius-lg, 8px) !important;
+  padding: 12px 24px !important;
+  font-weight: 600 !important;
+  font-size: 14px !important;
+  cursor: pointer !important;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  position: relative !important;
+  overflow: hidden !important;
+  box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1) !important;
+}
+
+.btn:hover, button:hover {
+  transform: translateY(-2px) !important;
+  box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1) !important;
+}
+
+/* Correction du main content */
+.main-content {
+  background: #f9fafb !important;
+  min-height: calc(100vh - 80px) !important;
+  padding: 24px !important;
+}
+
+/* Animations */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes slideInLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-30px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes slideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(30px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes scaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.fade-in {
+  animation: fadeIn 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.slide-in-left {
+  animation: slideInLeft 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.slide-in-right {
+  animation: slideInRight 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.scale-in {
+  animation: scaleIn 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .navbar {
+    padding: 12px 16px !important;
+  }
+  
+  .navbar-title h1 {
+    font-size: 20px !important;
+  }
+  
+  .circle-actions {
+    gap: 16px !important;
+    padding: 24px !important;
+  }
+  
+  .circle-action .icon {
+    width: 60px !important;
+    height: 60px !important;
+    font-size: 24px !important;
+  }
+  
+  .main-content {
+    padding: 16px !important;
+  }
+}
+
+/* Scrollbar moderne */
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--muted, #ececf0);
+}
+
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(135deg, var(--primary, #030213), var(--success, #10b981));
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(135deg, var(--primary, #030213), var(--warning, #f59e0b));
+}

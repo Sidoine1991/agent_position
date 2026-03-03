@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Presence CCR-B - Agent</title>
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js')
+            .then(registration => console.log('SW registered: ', registration))
+            .catch(registrationError => console.log('SW registration failed: ', registrationError));
+        });
+      }
+    </script>
+    <script src="/web-config.js"></script>
+    <meta name="supabase-url" content="">
+    <meta name="supabase-anon-key" content="">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <link rel="stylesheet" href="/styles.css?v=4" />
+    <link rel="stylesheet" href="/styles-tailwind.css?v=1" />
+    <link rel="stylesheet" href="/modern-ui.css?v=1" />
+    <link rel="stylesheet" href="/professional-homepage.css" />
+    <script>
+      (() => {
+        if (window.__authFetchPatched) return;
+        window.__authFetchPatched = true;
+        const TOKEN_KEYS = ['jwt', 'access_token', 'token', 'sb-access-token', 'sb:token'];
+        const originalFetch = window.fetch;
+
+        const resolveToken = () => {
+          for (const key of TOKEN_KEYS) {
+            const value = localStorage.getItem(key) || sessionStorage.getItem(key);
+            if (value && value.length > 20) return value.trim();
+          }
+          if (typeof window.jwt === 'string' && window.jwt.length > 20) return window.jwt.trim();
+          return '';
+        };
+
+        const shouldAttachAuth = (targetUrl) => {
+          try {
+            const absolute = new URL(targetUrl, window.location.origin);
+            return absolute.origin === window.location.origin && absolute.pathname.startsWith('/api');
+          } catch {
+            return false;
+          }
+        };
+
+        window.fetch = function patchedFetch(input, init = {}) {
+          try {
+            const requestUrl = typeof input === 'string' ? input : input?.url;
+            if (requestUrl && shouldAttachAuth(requestUrl)) {
+              const token = resolveToken();
+              if (token) {
+                const baseHeaders =
+                  init.headers ||
+                  (input instanceof Request ? input.headers : undefined) ||
+                  {};
+                const headers = new Headers(baseHeaders);
+                if (!headers.has('Authorization')) {
+                  headers.set('Authorization', `Bearer ${token}`);
+                }
+                init = { ...init, headers };
+              }
+            }
+          } catch (error) {
+            console.warn('Auth fetch interceptor error:', error);
+          }
+          return originalFetch.call(this, input, init);
+        };
+      })();
+    </script>
+    <script src="/session-manager.js"></script>
+    <script src="/auth.js?v=2" defer></script>
+</head>
+<body>
+    <!-- Navigation Bar -->
+    <nav class="professional-nav">
+        <div class="nav-container">
+            <a href="#" class="nav-brand">
+                <div class="nav-logo">CCR</div>
+                <span>CCR-B</span>
+            </a>
+            
+            <div class="nav-menu">
+                <a href="#features" class="nav-link">Fonctionnalités</a>
+                <a href="#actions" class="nav-link">Services</a>
+                <a href="#contact" class="nav-link">Contact</a>
+                <div class="navbar-user" id="navbar-user">
+                    <span class="navbar-user-info" id="user-info">Chargement...</span>
+                    <button data-action="logout" class="navbar-logout">
+                        <span class="navbar-icon">🚪</span>
+                        <span>Déconnexion</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Hero Section -->
+    <section class="hero-section">
+        <div class="hero-container">
+            <div class="hero-content animate-fade-in-up">
+                <h1>Suivi de Présence Intelligent pour les Agents CCR-B</h1>
+                <p>Plateforme moderne et professionnelle pour la gestion des présences, la planification des missions et le suivi en temps réel de vos équipes sur le terrain.</p>
+                
+                <div class="hero-buttons">
+                    <a href="#app-section" class="btn-primary">
+                        <i class="fas fa-user-check"></i>
+                        Accès Espace Agent
+                    </a>
+                    <a href="#features" class="btn-secondary">
+                        <i class="fas fa-play-circle"></i>
+                        Découvrir
+                    </a>
+                </div>
+            </div>
+            
+            <div class="hero-visual animate-fade-in-up">
+                <div class="hero-stats">
+                    <div class="stat-item">
+                        <div class="stat-number" id="total-agents">0</div>
+                        <div class="stat-label">Agents Actifs</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-number" id="daily-missions">0</div>
+                        <div class="stat-label">Missions/Jour</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-number" id="reliability-rate">0</div>
+                        <div class="stat-label">% Fiabilité</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-number" id="support-status">24/7</div>
+                        <div class="stat-label">Support</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Actions Section -->
+    <section class="actions-section" id="actions">
+        <div class="section-header animate-fade-in-up">
+            <h2>Services Rapides</h2>
+            <p>Accédez rapidement aux fonctionnalités principales de la plateforme</p>
+        </div>
+        
+        <div class="circle-actions" id="circle-actions" style="display: none;">
+            <a href="#" class="circle-action" id="presence-link">
+                <div class="icon">📍</div>
+                <div class="label">Présence</div>
+            </a>
+            <a href="#" class="circle-action" id="planning-link">
+                <div class="icon">🗓️</div>
+                <div class="label">Planification</div>
+            </a>
+            <a href="#" class="circle-action" id="dashboard-link">
+                <div class="icon">📊</div>
+                <div class="label">Dashboard</div>
+            </a>
+            <a href="#" class="circle-action" id="profile-link">
+                <div class="icon">👤</div>
+                <div class="label">Profil</div>
+            </a>
+            <a href="#" class="circle-action" id="agents-link">
+                <div class="icon">👥</div>
+                <div class="label">Agents</div>
+            </a>
+            <a href="#" class="circle-action" id="reports-link">
+                <div class="icon">📈</div>
+                <div class="label">Rapports</div>
+            </a>
+            <a href="#" class="circle-action" id="admin-link">
+                <div class="icon">⚙️</div>
+                <div class="label">Administration</div>
+            </a>
+            <a href="#" class="circle-action" id="help-link">
+                <div class="icon">❓</div>
+                <div class="label">Aide</div>
+            </a>
+            <button class="circle-action" id="sync-offline-btn" onclick="syncOfflineCheckins()" style="display: none; background: linear-gradient(135deg, #f59e0b, #ef4444); border: none; cursor: pointer;">
+                <div class="icon">🔄</div>
+                <div class="label">Sync</div>
+            </button>
+        </div>
+    </section>
+
+    <!-- Features Section -->
+    <section class="features-section" id="features">
+        <div class="section-header animate-fade-in-up">
+            <h2>Fonctionnalités Avancées</h2>
+            <p>Une solution complète adaptée aux besoins spécifiques de la gestion des agents sur le terrain</p>
+        </div>
+        
+        <div class="features-grid">
+            <div class="feature-card animate-fade-in-up">
+                <div class="feature-icon">
+                    <i class="fas fa-map-marker-alt"></i>
+                </div>
+                <h3>Géolocalisation Précise</h3>
+                <p>Suivi GPS en temps réel avec validation automatique de la présence sur site grâce à la géolocalisation avancée.</p>
+                <a href="#" class="feature-link">
+                    En savoir plus
+                    <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+            
+            <div class="feature-card animate-fade-in-up">
+                <div class="feature-icon">
+                    <i class="fas fa-camera"></i>
+                </div>
+                <h3>Preuve Photo</h3>
+                <p>Capture photo automatique avec horodatage et géolocalisation pour une validation irréfutable de la présence.</p>
+                <a href="#" class="feature-link">
+                    En savoir plus
+                    <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+            
+            <div class="feature-card animate-fade-in-up">
+                <div class="feature-icon">
+                    <i class="fas fa-calendar-alt"></i>
+                </div>
+                <h3>Planification Intelligente</h3>
+                <p>Gestion optimisée des plannings avec affectation automatique des missions et notification des agents.</p>
+                <a href="#" class="feature-link">
+                    En savoir plus
+                    <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+            
+            <div class="feature-card animate-fade-in-up">
+                <div class="feature-icon">
+                    <i class="fas fa-chart-line"></i>
+                </div>
+                <h3>Tableaux de Bord</h3>
+                <p>Analyses détaillées et rapports personnalisés pour une prise de décision éclairée en temps réel.</p>
+                <a href="#" class="feature-link">
+                    En savoir plus
+                    <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+            
+            <div class="feature-card animate-fade-in-up">
+                <div class="feature-icon">
+                    <i class="fas fa-mobile-alt"></i>
+                </div>
+                <h3>Application Mobile</h3>
+                <p>Interface mobile responsive et PWA pour un accès simplifié depuis n'importe quel appareil.</p>
+                <a href="#" class="feature-link">
+                    En savoir plus
+                    <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+            
+            <div class="feature-card animate-fade-in-up">
+                <div class="feature-icon">
+                    <i class="fas fa-shield-alt"></i>
+                </div>
+                <h3>Sécurité Maximale</h3>
+                <p>Données cryptées, authentification multi-facteurs et conformité RGPD pour protéger vos informations.</p>
+                <a href="#" class="feature-link">
+                    En savoir plus
+                    <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+        </div>
+    </section>
+
+    <!-- App Section pour les agents connectés -->
+    <section id="app-section" class="hidden">
+        <!-- Profil de l'agent -->
+        <div id="agent-profile" class="agent-profile hidden">
+            <img id="agent-avatar" src="/Media/default-avatar.png" alt="Photo de profil" class="agent-avatar">
+            <div class="agent-info">
+                <h3 id="agent-name">Nom de l'agent</h3>
+                <div class="agent-details">
+                    <div class="detail-item">
+                        <strong>Téléphone:</strong>
+                        <span id="agent-phone">-</span>
+                    </div>
+                    <div class="detail-item">
+                        <strong>Statut:</strong>
+                        <span id="agent-role">-</span>
+                    </div>
+                    <div class="detail-item">
+                        <strong>Projet:</strong>
+                        <span id="agent-project">-</span>
+                    </div>
+                    <div class="detail-item">
+                        <strong>Période:</strong>
+                        <span id="agent-planning">-</span>
+                    </div>
+                    <div class="detail-item">
+                        <strong>Zone:</strong>
+                        <span id="agent-zone">-</span>
+                    </div>
+                    <div class="detail-item">
+                        <strong>Jours/mois:</strong>
+                        <span id="agent-expected-days">-</span>
+                    </div>
+                </div>
+            </div>
+            <img src="/Media/logo-ccrb.png" alt="Logo organisation" class="org-logo" onerror="this.style.display='none'">
+        </div>
+
+        <!-- Tableau de bord des métriques -->
+        <div class="card">
+            <h2>📊 Tableau de Bord</h2>
+            <div class="metrics-grid">
+                <div class="metric-card">
+                    <div class="metric-icon">📅</div>
+                    <div class="metric-content">
+                        <div class="metric-value" id="days-worked">-</div>
+                        <div class="metric-label">Jours travaillés ce mois</div>
+                    </div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-icon">📍</div>
+                    <div class="metric-content">
+                        <div class="metric-value" id="checkins-today">-</div>
+                        <div class="metric-label">Pointages aujourd'hui</div>
+                    </div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-icon">📸</div>
+                    <div class="metric-content">
+                        <div class="metric-value" id="photos-taken">-</div>
+                        <div class="metric-label">Photos ce mois</div>
+                    </div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-icon">🎯</div>
+                    <div class="metric-content">
+                        <div class="metric-value" id="completion-rate">-</div>
+                        <div class="metric-label">Taux de réalisation</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Section authentification cachée par défaut -->
+        <div id="auth-section" class="hidden">
+            <div class="auth-tabs flex bg-gray-100 rounded-lg p-1 mb-6">
+                <button class="auth-tab active flex-1 py-3 px-4 rounded-md font-medium transition-all duration-200" data-tab="login">Connexion</button>
+                <button class="auth-tab flex-1 py-3 px-4 rounded-md font-medium transition-all duration-200" data-tab="register">Inscription</button>
+            </div>
+            
+            <div id="login-form-container">
+                <h2>Connexion</h2>
+                <form id="login-form" autocomplete="on">
+                    <input id="email" name="email" type="email" placeholder="Email" autocomplete="email" required />
+                    <input id="password" name="password" type="password" placeholder="Mot de passe" autocomplete="current-password" required />
+                    <button id="login-btn" type="submit">Se connecter</button>
+                    <div style="text-align: center; margin-top: 12px;">
+                        <button type="button" id="forgot-password-btn" style="background: none; border: none; color: #007bff; text-decoration: underline; cursor: pointer; font-size: 14px;">
+                            Mot de passe oublié ?
+                        </button>
+                    </div>
+                </form>
+            </div>
+            
+            <div id="register-form-container" style="display: none;">
+                <h2>Inscription</h2>
+                <form id="register-form" autocomplete="on">
+                    <input id="reg-name" name="name" type="text" placeholder="Nom complet" required />
+                    <input id="reg-email" name="email" type="email" placeholder="Email" autocomplete="email" required />
+                    <input id="reg-password" name="password" type="password" placeholder="Mot de passe (min 6 caractères)" autocomplete="new-password" required />
+                    <input id="reg-confirm-password" name="confirm-password" type="password" placeholder="Confirmer le mot de passe" autocomplete="new-password" required />
+                    <button type="submit">Créer mon compte</button>
+                </form>
+            </div>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <div class="footer-container">
+            <div class="footer-brand">
+                <h3>CCR-B</h3>
+                <p>Plateforme professionnelle de suivi de présence et gestion des agents. Solution moderne, sécurisée et performante pour optimiser vos opérations.</p>
+            </div>
+            
+            <div class="footer-links">
+                <h4>Services</h4>
+                <ul>
+                    <li><a href="#">Pointage GPS</a></li>
+                    <li><a href="#">Planification</a></li>
+                    <li><a href="#">Rapports</a></li>
+                    <li><a href="#">Analytiques</a></li>
+                </ul>
+            </div>
+            
+            <div class="footer-links">
+                <h4>Support</h4>
+                <ul>
+                    <li><a href="#">Documentation</a></li>
+                    <li><a href="#">Tutoriels</a></li>
+                    <li><a href="#">FAQ</a></li>
+                    <li><a href="#">Contact</a></li>
+                </ul>
+            </div>
+            
+            <div class="footer-links">
+                <h4>Légal</h4>
+                <ul>
+                    <li><a href="#">Mentions légales</a></li>
+                    <li><a href="#">Politique de confidentialité</a></li>
+                    <li><a href="#">CGU</a></li>
+                    <li><a href="#">RGPD</a></li>
+                </ul>
+            </div>
+        </div>
+        
+        <div class="footer-bottom">
+            <p>&copy; 2024 CCR-B. Tous droits réservés. | Plateforme de gestion de présence professionnelle</p>
+        </div>
+    </footer>
+
+    <!-- Scripts -->
+    <script src="/geo-data.js"></script>
+    <script src="/capacitor-native.js"></script>
+    <script src="/mobile-gps-detector.js"></script>
+    <script src="/gps-enhanced.js"></script>
+    <script src="/offline-manager.js"></script>
+    <script src="/robust-offline-sync.js"></script>
+    <script src="/integration-sync-client.js"></script>
+    <script src="/sync-diagnostic-tool.js"></script>
+    <script src="/navigation.js"></script>
+    <script src="/cascade-selectors.js"></script>
+    <script src="/enhanced-modern-components.js"></script>
+    <script src="/app.js?v=5" type="module"></script>
+
+    <script>
+        // Variables globales pour les données de l'agent
+        let currentUser = null;
+        let agentMetrics = null;
+
+        // Fonction pour charger les données de l'agent connecté
+        async function loadAgentData() {
+            const token = localStorage.getItem('jwt');
+            if (!token) {
+                showAuthSection();
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/profile', {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                
+                if (response.ok) {
+                    currentUser = await response.json();
+                    updateUIWithUserData();
+                    loadAgentMetrics();
+                    showAppSection();
+                } else {
+                    showAuthSection();
+                }
+            } catch (error) {
+                console.error('Erreur chargement profil:', error);
+                showAuthSection();
+            }
+        }
+
+        // Fonction pour charger les métriques de l'agent
+        async function loadAgentMetrics() {
+            const token = localStorage.getItem('jwt');
+            if (!token || !currentUser) return;
+
+            try {
+                const response = await fetch('/api/agent/metrics', {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                
+                if (response.ok) {
+                    agentMetrics = await response.json();
+                    updateMetricsDisplay();
+                }
+            } catch (error) {
+                console.error('Erreur chargement métriques:', error);
+            }
+        }
+
+        // Fonction pour mettre à jour l'UI avec les données utilisateur
+        function updateUIWithUserData() {
+            if (!currentUser) return;
+
+            // Mettre à jour la navbar
+            const userInfo = document.getElementById('user-info');
+            if (userInfo) {
+                userInfo.textContent = `${currentUser.name || currentUser.email}`;
+            }
+
+            // Mettre à jour le profil de l'agent
+            document.getElementById('agent-name').textContent = currentUser.name || 'Agent';
+            document.getElementById('agent-phone').textContent = currentUser.phone || '-';
+            document.getElementById('agent-role').textContent = currentUser.role || 'Agent';
+            document.getElementById('agent-project').textContent = currentUser.project || '-';
+            document.getElementById('agent-planning').textContent = currentUser.planning_period || '-';
+            document.getElementById('agent-zone').textContent = currentUser.zone || '-';
+            document.getElementById('agent-expected-days').textContent = currentUser.expected_days || '-';
+
+            // Mettre à jour l'avatar si disponible
+            if (currentUser.photo_url) {
+                document.getElementById('agent-avatar').src = currentUser.photo_url;
+            }
+
+            // Afficher les actions circulaires
+            document.getElementById('circle-actions').style.display = 'flex';
+        }
+
+        // Fonction pour mettre à jour l'affichage des métriques
+        function updateMetricsDisplay() {
+            if (!agentMetrics) return;
+
+            document.getElementById('days-worked').textContent = agentMetrics.days_worked || '-';
+            document.getElementById('checkins-today').textContent = agentMetrics.checkins_today || '-';
+            document.getElementById('photos-taken').textContent = agentMetrics.photos_taken || '-';
+            document.getElementById('completion-rate').textContent = agentMetrics.completion_rate ? `${agentMetrics.completion_rate}%` : '-';
+
+            // Mettre à jour les statistiques du hero
+            document.getElementById('total-agents').textContent = agentMetrics.total_agents || '0';
+            document.getElementById('daily-missions').textContent = agentMetrics.daily_missions || '0';
+            document.getElementById('reliability-rate').textContent = agentMetrics.reliability_rate || '0';
+        }
+
+        // Fonction pour afficher la section authentification
+        function showAuthSection() {
+            document.getElementById('auth-section').classList.remove('hidden');
+            document.getElementById('app-section').classList.add('hidden');
+            document.getElementById('circle-actions').style.display = 'none';
+        }
+
+        // Fonction pour afficher la section application
+        function showAppSection() {
+            document.getElementById('auth-section').classList.add('hidden');
+            document.getElementById('app-section').classList.remove('hidden');
+            document.getElementById('agent-profile').classList.remove('hidden');
+        }
+
+        // Animations au scroll
+        const observerOptions = {
+            threshold: 0.1,
+            rootMargin: '0px 0px -50px 0px'
+        };
+
+        const observer = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    entry.target.classList.add('animate-fade-in-up');
+                }
+            });
+        }, observerOptions);
+
+        // Observer les éléments
+        document.querySelectorAll('.feature-card, .section-header').forEach(el => {
+            observer.observe(el);
+        });
+
+        // Smooth scroll
+        document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+            anchor.addEventListener('click', function (e) {
+                e.preventDefault();
+                const target = document.querySelector(this.getAttribute('href'));
+                if (target) {
+                    target.scrollIntoView({
+                        behavior: 'smooth',
+                        block: 'start'
+                    });
+                }
+            });
+        });
+
+        // Navigation active state
+        const sections = document.querySelectorAll('section[id]');
+        const navLinks = document.querySelectorAll('.nav-link[href^="#"]');
+
+        window.addEventListener('scroll', () => {
+            let current = '';
+            sections.forEach(section => {
+                const sectionTop = section.offsetTop;
+                const sectionHeight = section.clientHeight;
+                if (scrollY >= (sectionTop - 200)) {
+                    current = section.getAttribute('id');
+                }
+            });
+
+            navLinks.forEach(link => {
+                link.classList.remove('active');
+                if (link.getAttribute('href') === `#${current}`) {
+                    link.classList.add('active');
+                }
+            });
+        });
+
+        // Gestion de la déconnexion
+        document.addEventListener('click', function(e) {
+            if (e.target.closest('[data-action="logout"]')) {
+                localStorage.removeItem('jwt');
+                localStorage.removeItem('user');
+                window.location.reload();
+            }
+        });
+
+        // Initialisation au chargement de la page
+        document.addEventListener('DOMContentLoaded', function() {
+            loadAgentData();
+        });
+
+        // Script de synchronisation hors-ligne
+        async function syncOfflineCheckins() {
+            const token = localStorage.getItem('jwt');
+            if (!token) {
+                alert('Veuillez vous connecter pour synchroniser vos checkins.');
+                return;
+            }
+
+            const syncBtn = document.getElementById('sync-offline-btn');
+            const originalContent = syncBtn.innerHTML;
+            
+            try {
+                // Afficher l'état de synchronisation
+                syncBtn.innerHTML = '<div class="icon">⏳</div><div class="label">Sync...</div>';
+                syncBtn.disabled = true;
+
+                // Récupérer les checkins hors-ligne
+                const db = await openIndexedDB();
+                const checkins = await getAllOfflineCheckins(db);
+                
+                if (checkins.length === 0) {
+                    alert('Aucun checkin à synchroniser.');
+                    return;
+                }
+
+                console.log(`Synchronisation de ${checkins.length} checkins...`);
+                
+                // Envoyer les checkins au serveur
+                const response = await fetch('/api/sync/offline-checkins', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer ' + token
+                    },
+                    body: JSON.stringify({ checkins })
+                });
+
+                const result = await response.json();
+                
+                if (result.success) {
+                    // Marquer les checkins comme synchronisés dans IndexedDB
+                    const transaction = db.transaction(['checkins'], 'readwrite');
+                    const store = transaction.objectStore('checkins');
+                    
+                    for (const checkin of checkins) {
+                        checkin.synced = true;
+                        checkin.syncedAt = new Date().toISOString();
+                        store.put(checkin);
+                    }
+
+                    alert(`✅ ${result.synced} checkins synchronisés avec succès !`);
+                    
+                    // Mettre à jour le bouton
+                    syncBtn.style.background = 'linear-gradient(135deg, #10b981, #059669)';
+                    syncBtn.innerHTML = '<div class="icon">✅</div><div class="label">Sync OK</div>';
+                    
+                    setTimeout(() => {
+                        checkOfflineCheckins(); // Vérifier s'il en reste
+                        syncBtn.disabled = false;
+                    }, 2000);
+
+                } else {
+                    throw new Error(result.message || 'Erreur lors de la synchronisation');
+                }
+
+            } catch (error) {
+                console.error('Erreur synchronisation:', error);
+                alert(`❌ Erreur lors de la synchronisation: ${error.message}`);
+                
+                // Restaurer le bouton
+                syncBtn.innerHTML = originalContent;
+                syncBtn.disabled = false;
+            }
+        }
+
+        // Fonctions IndexedDB
+        function openIndexedDB() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open('offlineDB', 1);
+                
+                request.onerror = () => reject(request.error);
+                request.onsuccess = () => resolve(request.result);
+                
+                request.onupgradeneeded = (event) => {
+                    const db = event.target.result;
+                    if (!db.objectStoreNames.contains('checkins')) {
+                        db.createObjectStore('checkins', { keyPath: 'id', autoIncrement: true });
+                    }
+                };
+            });
+        }
+
+        async function getAllOfflineCheckins(db) {
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction(['checkins'], 'readonly');
+                const store = transaction.objectStore('checkins');
+                const request = store.getAll();
+                
+                request.onsuccess = () => resolve(request.result || []);
+                request.onerror = () => reject(request.error);
+            });
+        }
+
+        // Vérifier les checkins hors-ligne périodiquement
+        async function checkOfflineCheckins() {
+            try {
+                const db = await openIndexedDB();
+                const checkins = await getAllOfflineCheckins(db);
+                const syncBtn = document.getElementById('sync-offline-btn');
+                
+                if (checkins.length > 0 && syncBtn) {
+                    syncBtn.style.display = 'flex';
+                    syncBtn.innerHTML = `
+                        <div class="icon">🔄</div>
+                        <div class="label">Sync (${checkins.length})</div>
+                    `;
+                    syncBtn.style.background = 'linear-gradient(135deg, #ef4444, #dc2626)';
+                } else if (syncBtn) {
+                    syncBtn.style.display = 'none';
+                }
+            } catch (error) {
+                console.log('Pas de checkins hors-ligne ou IndexedDB non disponible');
+            }
+        }
+
+        // Vérifier périodiquement les checkins hors-ligne
+        setInterval(checkOfflineCheckins, 30000); // Toutes les 30 secondes
+    </script>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+</body>
+</html>

@@ -145,13 +145,18 @@ class RobustOfflineSync {
   }
 
   async getUnsyncedCheckins() {
+    // IMPORTANT:
+    // - IndexedDB n'accepte pas les booléens comme clés d'index (DataError sur `index.getAll(false)`).
+    // - On évite donc la requête par index booléen et on filtre en mémoire.
     return new Promise((resolve, reject) => {
       const transaction = this.db.transaction(['checkins'], 'readonly');
       const store = transaction.objectStore('checkins');
-      const index = store.index('synced');
-      const request = index.getAll(false);
+      const request = store.getAll();
 
-      request.onsuccess = () => resolve(request.result || []);
+      request.onsuccess = () => {
+        const all = request.result || [];
+        resolve(all.filter(c => c && c.synced === false));
+      };
       request.onerror = () => reject(request.error);
     });
   }

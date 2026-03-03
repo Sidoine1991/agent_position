@@ -1,0 +1,51 @@
+{
+  "table": "app_settings",
+  "export_date": "2026-02-19T16:14:01.710Z",
+  "record_count": 8,
+  "data": [
+    {
+      "key": "presence.expected_days_per_month",
+      "value": 22,
+      "updated_at": "2025-09-23T09:24:13.385+00:00"
+    },
+    {
+      "key": "presence.expected_hours_per_month",
+      "value": 176,
+      "updated_at": "2025-09-23T09:24:13.655+00:00"
+    },
+    {
+      "key": "geo.default_departement",
+      "value": "Littoral",
+      "updated_at": "2025-09-23T09:24:13.925+00:00"
+    },
+    {
+      "key": "security.password_min_length",
+      "value": 6,
+      "updated_at": "2025-09-23T09:24:14.204+00:00"
+    },
+    {
+      "key": "app_name",
+      "value": "Presence CCRB",
+      "updated_at": "2025-09-28T15:26:49.766468+00:00"
+    },
+    {
+      "key": "version",
+      "value": "2.0.0",
+      "updated_at": "2025-09-28T15:26:49.766468+00:00"
+    },
+    {
+      "key": "maintenance_mode",
+      "value": false,
+      "updated_at": "2025-09-28T15:26:49.766468+00:00"
+    },
+    {
+      "key": "registration_enabled",
+      "value": true,
+      "updated_at": "2025-09-28T15:26:49.766468+00:00"
+    }
+  ],
+  "export_method": "select_star",
+  "backup_version": "4.0.0",
+  "export_success": true,
+  "export_attempts": 1
+}

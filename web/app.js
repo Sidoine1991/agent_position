@@ -1666,6 +1666,7 @@ async function init() {
 
   // Fonction pour commencer une mission
   async function startMission(button, status) {
+    let coords;
     try {
       // Exiger une photo avant démarrage
       const photoInput = $('photo');
@@ -1705,7 +1706,7 @@ async function init() {
       createRippleEffect({ currentTarget: button, clientX: 0, clientY: 0 });
       addLoadingState(button, 'Récupération GPS...');
 
-      let coords = await getCurrentLocationWithValidation();
+      coords = await getCurrentLocationWithValidation();
       // Sauvegarder immédiatement la position trouvée (si valide) et notifier
       if (coords && isFinite(coords.latitude) && isFinite(coords.longitude)) {
         try {
@@ -1841,6 +1842,18 @@ async function init() {
 
       // Stocker la mission en attente dans IndexedDB
       try {
+        // Si on n'a pas de coords (erreur GPS/réseau), fallback minimal sur lastGPS si dispo
+        if (!coords || !isFinite(coords.latitude) || !isFinite(coords.longitude)) {
+          try {
+            const last = JSON.parse(localStorage.getItem('lastGPS') || '{}');
+            if (isFinite(last.lat) && isFinite(last.lon)) {
+              coords = { latitude: Number(last.lat), longitude: Number(last.lon), accuracy: Number(last.accuracy || 9999) };
+            }
+          } catch { }
+        }
+        if (!coords || !isFinite(coords.latitude) || !isFinite(coords.longitude)) {
+          coords = { latitude: NaN, longitude: NaN, accuracy: null };
+        }
         const missionData = {
           lat: Number(coords.latitude),
           lon: Number(coords.longitude),
@@ -1920,6 +1933,7 @@ async function init() {
 
   // Fonction pour finir une mission
   async function endMission(missionId, button, status) {
+    let coords;
     try {
       // Vérifier les heures de présence avant de finir
       if (!isWithinWorkHours()) {
@@ -1934,7 +1948,7 @@ async function init() {
       createRippleEffect({ currentTarget: button, clientX: 0, clientY: 0 });
       addLoadingState(button, 'Récupération GPS...');
 
-      let coords = await getCurrentLocationWithValidation();
+      coords = await getCurrentLocationWithValidation();
       // Sauvegarder immédiatement la position trouvée (si valide) et notifier
       if (coords && isFinite(coords.latitude) && isFinite(coords.longitude)) {
         try {
@@ -2032,6 +2046,17 @@ async function init() {
 
       // Stocker la fin de mission en attente dans IndexedDB
       try {
+        if (!coords || !isFinite(coords.latitude) || !isFinite(coords.longitude)) {
+          try {
+            const last = JSON.parse(localStorage.getItem('lastGPS') || '{}');
+            if (isFinite(last.lat) && isFinite(last.lon)) {
+              coords = { latitude: Number(last.lat), longitude: Number(last.lon), accuracy: Number(last.accuracy || 9999) };
+            }
+          } catch { }
+        }
+        if (!coords || !isFinite(coords.latitude) || !isFinite(coords.longitude)) {
+          coords = { latitude: NaN, longitude: NaN, accuracy: null };
+        }
         const missionData = {
           mission_id: missionId || localStorage.getItem('activeMissionId') || localStorage.getItem('currentMissionId'),
           lat: Number(coords.latitude),
@@ -3358,7 +3383,8 @@ async function loadPresenceData() {
       }
     });
 
-    // 3) Appliquer statut orange (partial) si hors-zone (pour superviseurs) ou mission en cours non terminée
+    // 3) Appliquer statut orange (partial) si hors-zone (pour superviseurs), mission en cours non terminée,
+    //    ou présence/checkins en attente de synchronisation (offline)
     const partialDates = new Set();
     // a) validations hors tolérance (within_tolerance === false) — uniquement pour les superviseurs
     try {
@@ -3382,6 +3408,45 @@ async function loadPresenceData() {
       const hasEndSameDay = m.end_time && (new Date(m.end_time)).toDateString() === sd.toDateString();
       if (!hasEndSameDay) partialDates.add(key);
     });
+    // c) données de présence/checkins en attente de synchronisation (offline)
+    try {
+      // Missions en attente (start/end) via MissionSync
+      if (window.missionSync && typeof window.missionSync.getPendingMissions === 'function') {
+        const pendingMissions = await window.missionSync.getPendingMissions();
+        const today = new Date();
+        pendingMissions.forEach(mission => {
+          const capturedAt = mission.data?.captured_at || mission.data?.timestamp;
+          if (!capturedAt) return;
+          const d = new Date(capturedAt);
+          if (!d || isNaN(d.getTime())) return;
+          // On ne colore qu'aujourd'hui pour les données locales
+          if (d.toDateString() !== today.toDateString()) return;
+          const key = formatDateKey(d.getFullYear(), d.getMonth(), d.getDate());
+          partialDates.add(key);
+        });
+      }
+
+      // Données offline génériques (presence/missions/checkins) via OfflineManager
+      if (window.offlineManager && typeof window.offlineManager.getOfflineData === 'function') {
+        const today = new Date();
+        const offlineStores = ['presence', 'checkins'];
+        for (const store of offlineStores) {
+          const unsynced = await window.offlineManager.getOfflineData(store, { synced: false });
+          unsynced.forEach(item => {
+            const ts = item.timestamp || item.created_at || item.captured_at;
+            if (!ts) return;
+            const d = new Date(ts);
+            if (!d || isNaN(d.getTime())) return;
+            if (d.toDateString() !== today.toDateString()) return;
+            const key = formatDateKey(d.getFullYear(), d.getMonth(), d.getDate());
+            partialDates.add(key);
+          });
+        }
+      }
+    } catch (offlineError) {
+      console.warn('⚠️ Erreur prise en compte des présences offline pour le calendrier:', offlineError);
+    }
+
     partialDates.forEach(key => {
       if (!presenceData[key]) {
         presenceData[key] = { status: 'partial' };
@@ -5502,9 +5567,32 @@ window.syncOfflineDataIndex = async function syncOfflineDataIndex() {
     syncBtn.disabled = true;
     syncBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Synchronisation...';
 
-    // Vérifier si l'offline manager est disponible
+    let totalRemaining = 0;
+
+    // 1) Synchroniser les missions en attente (démarrage/fin) via MissionSync
+    if (window.missionSync) {
+      try {
+        console.log('🔄 Synchronisation des missions en attente (MissionSync)...');
+        const result = await window.missionSync.syncPendingMissions();
+        console.log('✅ Résultat MissionSync:', result);
+      } catch (e) {
+        console.error('❌ Erreur MissionSync:', e);
+      }
+    }
+
+    // 2) Synchroniser les check-ins robustes (CCRB_OfflineSync -> /api/sync/offline-checkins)
+    if (window.forceOfflineSync) {
+      try {
+        console.log('🔄 Synchronisation des check-ins hors-ligne (robustOfflineSync)...');
+        await window.forceOfflineSync();
+      } catch (e) {
+        console.error('❌ Erreur robustOfflineSync:', e);
+      }
+    }
+
+    // 3) Synchroniser les données de présence/missions/checkins de l'OfflineManager générique
     if (window.offlineManager) {
-      console.log('🔄 Début de la synchronisation des données en attente...');
+      console.log('🔄 Synchronisation des données en attente (OfflineManager)...');
 
       // Vérifier les données avant synchronisation
       const unsyncedPresence = await window.offlineManager.getOfflineData('presence', { synced: false });
@@ -5512,47 +5600,51 @@ window.syncOfflineDataIndex = async function syncOfflineDataIndex() {
       const unsyncedCheckins = await window.offlineManager.getOfflineData('checkins', { synced: false });
 
       const totalUnsynced = unsyncedPresence.length + unsyncedMissions.length + unsyncedCheckins.length;
+      console.log('📊 Données en attente (OfflineManager):', { unsyncedPresence: unsyncedPresence.length, unsyncedMissions: unsyncedMissions.length, unsyncedCheckins: unsyncedCheckins.length });
 
-      // Lancer la synchronisation
-      await window.offlineManager.syncPendingData();
-
-      // Attendre un peu pour que la synchronisation se termine
-      await new Promise(resolve => setTimeout(resolve, 3000));
+      if (totalUnsynced > 0) {
+        await window.offlineManager.syncPendingData();
+        // Attendre un peu pour que la synchronisation se termine
+        await new Promise(resolve => setTimeout(resolve, 3000));
+      }
 
       // Vérifier les données après synchronisation
       const remainingPresence = await window.offlineManager.getOfflineData('presence', { synced: false });
       const remainingMissions = await window.offlineManager.getOfflineData('missions', { synced: false });
       const remainingCheckins = await window.offlineManager.getOfflineData('checkins', { synced: false });
 
-      const totalRemaining = remainingPresence.length + remainingMissions.length + remainingCheckins.length;
+      totalRemaining = remainingPresence.length + remainingMissions.length + remainingCheckins.length;
+    }
 
-      if (totalRemaining === 0) {
-        syncBtn.innerHTML = '<i class="fas fa-check me-2"></i>Synchronisation réussie !';
-        syncBtn.classList.remove('btn-danger');
-        syncBtn.classList.add('btn-success');
+    // 4) Mettre à jour l'UI en fonction du résultat global
+    if (totalRemaining === 0) {
+      syncBtn.innerHTML = '<i class="fas fa-check me-2"></i>Synchronisation réussie !';
+      syncBtn.classList.remove('btn-danger');
+      syncBtn.classList.add('btn-success');
 
-        // Recharger les métriques après synchronisation
-        setTimeout(async () => {
+      // Recharger les métriques et le calendrier après synchronisation
+      setTimeout(async () => {
+        try {
           await loadDashboardMetrics();
-        }, 1000);
+        } catch { }
+        try {
+          await loadPresenceData();
+        } catch { }
+      }, 1000);
 
-        // Cacher le bouton après 3 secondes
-        setTimeout(() => {
-          const syncCard = $('sync-card');
-          if (syncCard) syncCard.style.display = 'none';
-        }, 3000);
-      } else {
-        syncBtn.innerHTML = `<i class="fas fa-exclamation-triangle me-2"></i>${totalRemaining} donnée(s) n'ont pas pu être synchronisées`;
-        syncBtn.classList.remove('btn-success');
-        syncBtn.classList.add('btn-info');
-
-        setTimeout(async () => {
-          await checkOfflineData(); // Revérifier après synchronisation
-        }, 4000);
-      }
+      // Cacher le bouton après 3 secondes
+      setTimeout(() => {
+        const syncCard = $('sync-card');
+        if (syncCard) syncCard.style.display = 'none';
+      }, 3000);
     } else {
-      syncBtn.innerHTML = '<i class="fas fa-exclamation-triangle me-2"></i>Service de synchronisation indisponible';
-      syncBtn.classList.add('btn-secondary');
+      syncBtn.innerHTML = `<i class="fas fa-exclamation-triangle me-2"></i>${totalRemaining} donnée(s) n'ont pas pu être synchronisées`;
+      syncBtn.classList.remove('btn-success');
+      syncBtn.classList.add('btn-info');
+
+      setTimeout(async () => {
+        await checkOfflineData(); // Revérifier après synchronisation
+      }, 4000);
     }
   } catch (error) {
     console.error('❌ Erreur lors de la synchronisation:', error);

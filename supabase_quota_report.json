@@ -1,0 +1,23 @@
+{
+  "project": "eoamsmtdspedumjmmeui.supabase.co",
+  "issue": "Storage quota exceeded - Need to delete photos from October/November 2025",
+  "requested_action": "Please temporarily lift storage restrictions to allow deletion of old photos",
+  "target_period": "October 2025 - November 2025",
+  "bucket": "photos",
+  "estimated_files": "Unknown (quota prevents listing)",
+  "urgency": "HIGH - Cannot access storage to free up space",
+  "contact_email": "project owner",
+  "generated_at": "2026-02-22T15:08:06.029Z",
+  "steps_requested": [
+    "1. Temporarily lift storage quota restrictions",
+    "2. Allow access to Storage API for listing files",
+    "3. Allow deletion of files from October/November 2025",
+    "4. Re-apply quota after cleanup is complete"
+  ],
+  "technical_details": {
+    "service_role_key_available": true,
+    "api_endpoint": "https://eoamsmtdspedumjmmeui.supabase.co",
+    "bucket_name": "photos",
+    "target_path_pattern": "checkins/*/*/*2025-10* OR checkins/*/*/*2025-11*"
+  }
+}
