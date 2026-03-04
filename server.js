@@ -4398,6 +4398,45 @@ app.get('/api/presence/stats', async (req, res) => {
   }
 });
 
+// Endpoint pour récupérer les missions de l'utilisateur connecté
+app.get('/api/missions/mine', authenticateToken, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    console.log(`🔍 /api/missions/mine appelé pour user: ${userId}`);
+    
+    const { data: missions, error } = await supabaseClient
+      .from('missions')
+      .select('*')
+      .eq('agent_id', userId)
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      console.error('❌ Erreur récupération missions utilisateur:', error);
+      return res.status(500).json({ 
+        success: false, 
+        error: 'Erreur base de données',
+        details: error.message 
+      });
+    }
+
+    console.log(`✅ Missions trouvées: ${missions?.length || 0}`);
+    
+    res.json({ 
+      success: true, 
+      data: missions || [],
+      count: missions?.length || 0
+    });
+
+  } catch (error) {
+    console.error('❌ Erreur /api/missions/mine:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: 'Erreur serveur',
+      details: error.message 
+    });
+  }
+});
+
 // Route de test pour diagnostiquer les problèmes de présences (accessible à tous les rôles connectés)
 app.get('/api/presence/test', authenticateToken, async (req, res) => {
   try {
