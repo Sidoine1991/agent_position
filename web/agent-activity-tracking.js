@@ -2660,7 +2660,7 @@
     }
 
     // Filtrer par agent (si sélectionné et utilisateur est admin/superviseur)
-    if ((isAdmin || isSupervisorUser) && agentFilter) {
+    if ((isAdmin || isSupervisor) && agentFilter) {
       console.log('👤 Filtrage par agent:', agentFilter);
       filtered = filtered.filter(activity => {
         const agentId = String(activity.user_id || activity.agent_id || '');
@@ -2670,7 +2670,7 @@
     }
     
     // Filtrer par superviseur (si sélectionné et utilisateur est admin)
-    if ((isAdmin || isSupervisorUser) && supervisorFilter) {
+    if ((isAdmin || isSupervisor) && supervisorFilter) {
       console.log('👨‍💼 Filtrage par superviseur:', supervisorFilter);
       // Récupérer les agents sous la supervision du superviseur sélectionné
       const supervisedAgents = agents.filter(agent => 
@@ -2724,7 +2724,7 @@
     }
 
     // Filtrer par superviseur (admins uniquement)
-    if ((isAdmin || isSupervisorUser) && supervisorFilter) {
+    if ((isAdmin || isSupervisor) && supervisorFilter) {
       filtered = filtered.filter(activity => {
         const agent = activity.agent || {};
         const matchById = agent.supervisor_id && String(agent.supervisor_id) === String(supervisorFilter);
