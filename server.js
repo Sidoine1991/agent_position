@@ -4398,6 +4398,49 @@ app.get('/api/presence/stats', async (req, res) => {
   }
 });
 
+// Route de test pour diagnostiquer les problèmes de présences (accessible à tous les rôles connectés)
+app.get('/api/presence/test', authenticateToken, async (req, res) => {
+  try {
+    console.log('🧪 Test API présence appelé par:', req.user);
+    
+    // Test simple : vérifier si l'utilisateur peut accéder à ses propres données
+    const userId = req.user.id;
+    
+    const { data: userCheckins, error } = await supabaseClient
+      .from('checkins')
+      .select('id, created_at, mission_id')
+      .eq('user_id', userId)
+      .limit(5);
+
+    if (error) {
+      console.error('❌ Erreur test API:', error);
+      return res.status(500).json({ 
+        success: false, 
+        error: 'Erreur base de données',
+        details: error.message 
+      });
+    }
+
+    console.log('✅ Test API réussi, checkins trouvés:', userCheckins?.length || 0);
+    
+    res.json({ 
+      success: true, 
+      message: 'API fonctionnelle',
+      user_id: userId,
+      checkins_count: userCheckins?.length || 0,
+      data: userCheckins || []
+    });
+
+  } catch (error) {
+    console.error('❌ Erreur test API:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: 'Erreur serveur',
+      details: error.message 
+    });
+  }
+});
+
 // Récupérer les présences (admin/superviseur)
 app.get('/api/presence', authenticateToken, authenticateSupervisorOrAdmin, async (req, res) => {
   try {
@@ -4410,10 +4453,9 @@ app.get('/api/presence', authenticateToken, authenticateSupervisorOrAdmin, async
       .from('checkins')
       .select(`
         id, mission_id, lat, lon, created_at, note, photo_url,
-  missions!inner(id, agent_id, status, date_start, date_end,
-    users!inner(id, email, name)
-  )
-  `)
+        missions!mission_id(id, agent_id, status, date_start, date_end),
+        users!agent_id(id, email, name)
+      `)
       .order('created_at', { ascending: false })
       .range(offset, offset + limit - 1);
 

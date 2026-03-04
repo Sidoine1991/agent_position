@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Diagnostic Présences Offline - Presence CCR-B</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .btn {
+            background: #007bff;
+            color: white;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 10px 5px;
+            font-size: 14px;
+        }
+        .btn:hover {
+            background: #0056b3;
+        }
+        .btn.danger {
+            background: #dc3545;
+        }
+        .btn.danger:hover {
+            background: #c82333;
+        }
+        .console-output {
+            background: #1e1e1e;
+            color: #00ff00;
+            padding: 20px;
+            border-radius: 5px;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            max-height: 400px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            margin-top: 20px;
+        }
+        .status {
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+        .status.info {
+            background: #d1ecf1;
+            border: 1px solid #bee5eb;
+            color: #0c5460;
+        }
+        .status.warning {
+            background: #fff3cd;
+            border: 1px solid #ffeaa7;
+            color: #856404;
+        }
+        .status.error {
+            background: #f8d7da;
+            border: 1px solid #f5c6cb;
+            color: #721c24;
+        }
+        .status.success {
+            background: #d4edda;
+            border: 1px solid #c3e6cb;
+            color: #155724;
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin: 20px 0;
+        }
+        .card {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 8px;
+            border: 1px solid #dee2e6;
+        }
+        .card h3 {
+            margin-top: 0;
+            color: #495057;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔍 Diagnostic des Présences Offline</h1>
+        
+        <div class="status info">
+            <strong>📋 Informations:</strong> Cette page permet de diagnostiquer les problèmes de synchronisation des présences offline.
+            <br><strong>⚠️ Important:</strong> Exécutez cette page sur le même navigateur où les agents utilisent l'application.
+        </div>
+
+        <div class="grid">
+            <div class="card">
+                <h3>🔍 Diagnostic Complet</h3>
+                <p>Lance un diagnostic complet de toutes les bases de données et la synchronisation.</p>
+                <button class="btn" onclick="runDiagnostic()">Lancer le diagnostic</button>
+            </div>
+            
+            <div class="card">
+                <h3>🗄️ Bases de Données</h3>
+                <p>Vérifie uniquement les bases de données IndexedDB.</p>
+                <button class="btn" onclick="checkDatabases()">Vérifier les bases</button>
+            </div>
+            
+            <div class="card">
+                <h3>🔄 Synchronisation</h3>
+                <p>Vérifie le statut de synchronisation et tente une synchronisation manuelle.</p>
+                <button class="btn" onclick="checkSync()">Vérifier la sync</button>
+            </div>
+            
+            <div class="card">
+                <h3>🧪 Test API</h3>
+                <p>Teste la connectivité avec l'API de présence.</p>
+                <button class="btn" onclick="testAPI()">Tester l'API</button>
+            </div>
+            
+            <div class="card">
+                <h3>🧹 Nettoyage</h3>
+                <p>Supprime les données corrompues (sans user_id).</p>
+                <button class="btn danger" onclick="cleanupData()">Nettoyer les données</button>
+            </div>
+        </div>
+
+        <div id="output" class="console-output">
+            Console de diagnostic...
+            Les résultats apparaîtront ici.
+        </div>
+    </div>
+
+    <!-- Charger les scripts nécessaires -->
+    <script src="/offline-manager.js"></script>
+    <script src="/debug-offline-presence.js"></script>
+    
+    <script>
+        // Rediriger la console vers la page
+        const originalLog = console.log;
+        const originalError = console.error;
+        const originalWarn = console.warn;
+        
+        function addToOutput(message, type = 'log') {
+            const output = document.getElementById('output');
+            const timestamp = new Date().toLocaleTimeString();
+            const color = type === 'error' ? '#ff6b6b' : type === 'warn' ? '#ffc107' : '#00ff00';
+            
+            output.innerHTML += `<span style="color: #888">[${timestamp}]</span> <span style="color: ${color}">${message}</span>\n`;
+            output.scrollTop = output.scrollHeight;
+        }
+        
+        console.log = function(...args) {
+            originalLog.apply(console, args);
+            addToOutput(args.join(' '), 'log');
+        };
+        
+        console.error = function(...args) {
+            originalError.apply(console, args);
+            addToOutput(args.join(' '), 'error');
+        };
+        
+        console.warn = function(...args) {
+            originalWarn.apply(console, args);
+            addToOutput(args.join(' '), 'warn');
+        };
+        
+        // Fonctions pour les boutons
+        async function runDiagnostic() {
+            addToOutput('🚀 Lancement du diagnostic complet...', 'log');
+            try {
+                await runFullDiagnostic();
+                addToOutput('✅ Diagnostic terminé', 'success');
+            } catch (error) {
+                addToOutput(`❌ Erreur: ${error.message}`, 'error');
+            }
+        }
+        
+        async function checkDatabases() {
+            addToOutput('📊 Vérification des bases de données...', 'log');
+            try {
+                await checkOfflineDatabases();
+                addToOutput('✅ Vérification terminée', 'success');
+            } catch (error) {
+                addToOutput(`❌ Erreur: ${error.message}`, 'error');
+            }
+        }
+        
+        async function checkSync() {
+            addToOutput('🔄 Vérification de la synchronisation...', 'log');
+            try {
+                await checkSyncStatus();
+                addToOutput('✅ Vérification terminée', 'success');
+            } catch (error) {
+                addToOutput(`❌ Erreur: ${error.message}`, 'error');
+            }
+        }
+        
+        async function testAPI() {
+            addToOutput('🧪 Test de l\'API...', 'log');
+            try {
+                await testPresenceAPI();
+                addToOutput('✅ Test terminé', 'success');
+            } catch (error) {
+                addToOutput(`❌ Erreur: ${error.message}`, 'error');
+            }
+        }
+        
+        async function cleanupData() {
+            if (confirm('⚠️ Voulez-vous vraiment nettoyer les données corrompues ?\n\nCette action est irréversible.')) {
+                addToOutput('🧹 Nettoyage des données...', 'log');
+                try {
+                    await cleanupCorruptedData();
+                    addToOutput('✅ Nettoyage terminé', 'success');
+                } catch (error) {
+                    addToOutput(`❌ Erreur: ${error.message}`, 'error');
+                }
+            }
+        }
+        
+        // Lancer un diagnostic automatique au chargement
+        window.addEventListener('load', () => {
+            addToOutput('📋 Page de diagnostic chargée', 'info');
+            addToOutput('💡 Utilisez les boutons ci-dessus pour analyser les problèmes de synchronisation', 'info');
+        });
+    </script>
+</body>
+</html>
