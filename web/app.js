@@ -329,6 +329,118 @@ function clearCachedUserData() {
   try { presenceData = {}; } catch { }
 }
 
+// Fonction pour vider complètement le cache de l'application (pour les checkins offline)
+function clearAppCache() {
+  if (!confirm('⚠️ Attention !\n\nCette action va supprimer :\n• Tous les checkins hors ligne non synchronisés\n• Les données de géolocalisation temporaire\n• Le cache des missions\n\nVoulez-vous continuer ?')) {
+    return;
+  }
+
+  try {
+    console.log('🗑️ Début du vidage du cache...');
+
+    // Liste des clés à supprimer du localStorage
+    const keysToRemove = [
+      // Données de checkins offline
+      /^offline_checkins_/,
+      /^pending_checkins_/,
+      /^unsynced_checkins_/,
+      // Données de géolocalisation
+      /^lastGPS/,
+      /^gps_cache_/,
+      /^location_cache_/,
+      // Cache des missions et planifications
+      /^mission_checkins_/,
+      /^missions_cache_/,
+      /^planning_cache_/,
+      // Données temporaires de l'application
+      /^temp_/,
+      /^cache_/,
+      /^app_cache_/,
+      // Données de session utilisateur (mais pas le JWT)
+      'loginData',
+      'userProfile',
+      'userEmail',
+      'vercelLoginAttempts',
+      'lastLoginAttempt',
+      'lastSyncTime',
+      'syncStatus',
+      'lastSyncAttempt'
+    ];
+
+    let removedCount = 0;
+
+    // Nettoyer localStorage
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (key) {
+        const shouldRemove = keysToRemove.some(pattern => {
+          if (typeof pattern === 'string') {
+            return key === pattern;
+          } else if (pattern instanceof RegExp) {
+            return pattern.test(key);
+          }
+          return false;
+        });
+
+        if (shouldRemove) {
+          localStorage.removeItem(key);
+          removedCount++;
+          console.log(`🗑️ Supprimé: ${key}`);
+        }
+      }
+    }
+
+    // Nettoyer sessionStorage
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const key = sessionStorage.key(i);
+      if (key) {
+        const shouldRemove = keysToRemove.some(pattern => {
+          if (typeof pattern === 'string') {
+            return key === pattern;
+          } else if (pattern instanceof RegExp) {
+            return pattern.test(key);
+          }
+          return false;
+        });
+
+        if (shouldRemove) {
+          sessionStorage.removeItem(key);
+          removedCount++;
+          console.log(`🗑️ Supprimé (session): ${key}`);
+        }
+      }
+    }
+
+    // Nettoyer les variables globales de cache
+    try {
+      if (typeof missionCheckinCache !== 'undefined') {
+        missionCheckinCache.clear();
+      }
+      if (typeof userProfileCache !== 'undefined') {
+        userProfileCache = null;
+        lastProfileCall = 0;
+      }
+      presenceData = {};
+    } catch (e) {
+      console.warn('Erreur nettoyage variables globales:', e);
+    }
+
+    console.log(`✅ Cache vidé avec succès ! ${removedCount} éléments supprimés.`);
+
+    // Afficher une notification de succès
+    showNotification(`🗑️ Cache vidé avec succès !\n${removedCount} éléments supprimés.`, 'success', 5000);
+
+    // Recharger la page après un court délai pour s'assurer que tout est nettoyé
+    setTimeout(() => {
+      window.location.reload();
+    }, 1000);
+
+  } catch (error) {
+    console.error('❌ Erreur lors du vidage du cache:', error);
+    showNotification('❌ Erreur lors du vidage du cache', 'error');
+  }
+}
+
 function isProfileComplete(profile) {
   if (!profile) return false;
   const requiredFields = [
@@ -578,6 +690,15 @@ function bindNavbarLinks() {
       if (btn._logoutBound) return; btn._logoutBound = true;
       btn.addEventListener('click', (ev) => { ev.preventDefault(); try { window.logout && window.logout(); } catch { } });
     });
+    // Gestionnaire pour le bouton de vidage du cache
+    const clearCacheBtn = document.getElementById('clear-cache-link');
+    if (clearCacheBtn && !clearCacheBtn._clearCacheBound) {
+      clearCacheBtn._clearCacheBound = true;
+      clearCacheBtn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        clearAppCache();
+      });
+    }
     // IDs fallback
     const idToUrl = {
       'home-link': '/',

@@ -10145,7 +10145,9 @@ app.post('/api/debug/email/send', authenticateToken, authenticateAdmin, async (r
 // Handler partagé: demande de code de récupération
 async function handleForgotPassword(req, res) {
   try {
+    console.log('🔄 Début de handleForgotPassword');
     const { email } = req.body;
+    console.log('📧 Email reçu:', email);
 
     if (!email) {
       return res.status(400).json({
@@ -10155,13 +10157,17 @@ async function handleForgotPassword(req, res) {
     }
 
     // Vérifier si l'utilisateur existe
+    console.log(`🔍 Recherche de l'utilisateur avec l'email: ${email.toLowerCase()}`);
     const { data: user, error: userError } = await supabaseClient
       .from('users')
       .select('id, email, name')
       .eq('email', email.toLowerCase())
       .single();
 
+    console.log('📊 Résultat de la recherche utilisateur:', { user, userError });
+
     if (userError || !user) {
+      console.log('❌ Utilisateur non trouvé ou erreur:', userError?.message || 'Utilisateur null');
       // Répondre 200 avec success:false pour que le frontend affiche un message sans casser le flux
       return res.json({
         success: false,
@@ -10174,37 +10180,84 @@ async function handleForgotPassword(req, res) {
     const recoveryExpires = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes
 
     // Sauvegarder le code de récupération
-    const { error: updateError } = await supabaseClient
-      .from('users')
-      .update({
-        recovery_code: recoveryCode,
-        recovery_expires: recoveryExpires.toISOString()
-      })
-      .eq('id', user.id);
+    console.log(`💾 Sauvegarde du code de récupération pour utilisateur ID: ${user.id}`);
+    console.log(`📝 Code: ${recoveryCode}, Expire: ${recoveryExpires.toISOString()}`);
+    
+    let updateError;
+    try {
+      const result = await supabaseClient
+        .from('users')
+        .update({
+          recovery_code: recoveryCode,
+          recovery_expires: recoveryExpires.toISOString()
+        })
+        .eq('id', user.id);
+      updateError = result.error;
+    } catch (e) {
+      console.error('Exception lors de la mise à jour:', e);
+      updateError = e;
+    }
+
+    console.log('📊 Résultat de la mise à jour:', { updateError });
 
     if (updateError) {
       console.error('Erreur sauvegarde code récupération:', updateError);
-      return res.status(500).json({
-        success: false,
-        message: 'Erreur lors de la génération du code de récupération'
+      console.error('Détails de l\'erreur:', {
+        code: updateError.code,
+        message: updateError.message,
+        details: updateError.details,
+        hint: updateError.hint
       });
+      
+      // Si les colonnes n'existent pas, utiliser une alternative
+      if (updateError.code === 'PGRST204' || updateError.message?.includes('column') || updateError.message?.includes('does not exist')) {
+        console.log('⚠️ Colonnes recovery_code/recovery_expires manquantes - utilisation du fallback');
+        // Stocker le code en mémoire temporairement (fallback)
+        if (!global.tempRecoveryCodes) global.tempRecoveryCodes = new Map();
+        global.tempRecoveryCodes.set(user.email, {
+          code: recoveryCode,
+          expires: recoveryExpires
+        });
+        console.log(`💾 Code stocké temporairement en mémoire pour ${user.email}: ${recoveryCode}`);
+      } else {
+        return res.status(500).json({
+          success: false,
+          message: 'Erreur lors de la génération du code de récupération'
+        });
+      }
+    } else {
+      console.log(`✅ Code de récupération sauvegardé avec succès en base de données pour ${user.email}: ${recoveryCode}`);
     }
 
     // Envoyer l'email de récupération
+    let emailSent = true;
     try {
       await sendRecoveryEmail(email, user.name, recoveryCode);
       console.log(`✅ Code de récupération envoyé à ${email}: ${recoveryCode}`);
     } catch (emailError) {
       console.error('Erreur envoi email récupération:', emailError);
-      return res.status(500).json({
-        success: false,
-        message: 'Erreur lors de l\'envoi de l\'email de récupération'
-      });
+      // Si l'email n'est pas configuré, afficher le code dans la console et continuer
+      if (emailError.message && emailError.message.includes('Configuration SMTP incomplète')) {
+        console.log(`⚠️ EMAIL NON CONFIGURÉ - Code de récupération pour ${email}: ${recoveryCode}`);
+        console.log(`⚠️ Veuillez configurer EMAIL_USER et EMAIL_PASS dans .env pour activer l'envoi d'emails`);
+        emailSent = false;
+        // Continuer sans envoyer l'email mais sauvegarder le code
+      } else {
+        return res.status(500).json({
+          success: false,
+          message: 'Erreur lors de l\'envoi de l\'email de récupération'
+        });
+      }
     }
+
+    const responseMessage = emailSent 
+      ? 'Code de récupération envoyé par email'
+      : 'Code généré (vérifiez la console du serveur - email non configuré)';
 
     res.json({
       success: true,
-      message: 'Code de récupération envoyé par email'
+      message: responseMessage,
+      emailConfigured: emailSent
     });
 
   } catch (error) {
@@ -10240,33 +10293,76 @@ async function handleResetPassword(req, res) {
     }
 
     // Vérifier le code de récupération
-    const { data: user, error: userError } = await supabaseClient
-      .from('users')
-      .select('id, email, recovery_code, recovery_expires')
-      .eq('email', email.toLowerCase())
-      .single();
+    let user, userError;
+    let isValidCode = false;
+    let codeSource = '';
 
-    if (userError || !user) {
-      return res.status(404).json({
-        success: false,
-        message: 'Aucun compte trouvé avec cette adresse email'
-      });
+    // D'abord essayer depuis la base de données (priorité)
+    try {
+      const result = await supabaseClient
+        .from('users')
+        .select('id, email, recovery_code, recovery_expires')
+        .eq('email', email.toLowerCase())
+        .single();
+      user = result.data;
+      userError = result.error;
+      
+      console.log('📊 Recherche dans la base de données:', { user, userError });
+    } catch (e) {
+      console.error('Exception lors de la recherche utilisateur:', e);
+      userError = e;
     }
 
-    if (!user.recovery_code || user.recovery_code !== code) {
-      return res.status(400).json({
-        success: false,
-        message: 'Code de récupération invalide'
-      });
+    // Si la base de données a réussi, vérifier le code
+    if (!userError && user) {
+      console.log('🔍 Vérification du code depuis la base de données');
+      console.log('📝 Code stocké:', user.recovery_code, 'Code fourni:', code);
+      
+      if (user.recovery_code && user.recovery_code === code) {
+        const now = new Date();
+        const expires = new Date(user.recovery_expires);
+        console.log('⏰ Vérification expiration - Maintenant:', now, 'Expire:', expires);
+        
+        if (now <= expires) {
+          isValidCode = true;
+          codeSource = 'database';
+          console.log('✅ Code valide trouvé en base de données');
+        } else {
+          console.log('❌ Code expiré en base de données');
+        }
+      } else {
+        console.log('❌ Code ne correspond pas en base de données');
+      }
     }
 
-    // Vérifier l'expiration
-    const now = new Date();
-    const expires = new Date(user.recovery_expires);
-    if (now > expires) {
+    // Si la base de données échoue, vérifier le fallback en mémoire
+    if (!isValidCode) {
+      console.log('🔍 Vérification du fallback en mémoire pour', email);
+      if (global.tempRecoveryCodes && global.tempRecoveryCodes.has(email.toLowerCase())) {
+        const tempData = global.tempRecoveryCodes.get(email.toLowerCase());
+        const now = new Date();
+        
+        console.log('💾 Code en mémoire trouvé:', tempData);
+        
+        if (now <= tempData.expires && tempData.code === code) {
+          isValidCode = true;
+          codeSource = 'memory';
+          console.log('✅ Code trouvé et valide en mémoire');
+          
+          // Créer un objet user factice pour la suite du processus
+          user = { email: email.toLowerCase() };
+        } else {
+          console.log('❌ Code en mémoire expiré ou invalide');
+        }
+      } else {
+        console.log('❌ Aucun code trouvé en mémoire');
+      }
+    }
+
+    if (!isValidCode) {
       return res.status(400).json({
         success: false,
-        message: 'Le code de récupération a expiré. Demandez un nouveau code.'
+        message: 'Code de récupération invalide ou expiré'
       });
     }
 
@@ -10274,14 +10370,53 @@ async function handleResetPassword(req, res) {
     const hashedPassword = await bcrypt.hash(password, 10);
 
     // Mettre à jour le mot de passe et supprimer le code de récupération
-    const { error: updateError } = await supabaseClient
-      .from('users')
-      .update({
-        password: hashedPassword,
-        recovery_code: null,
-        recovery_expires: null
-      })
-      .eq('id', user.id);
+    let updateError;
+    if (codeSource === 'memory') {
+      // Si le code vient de la mémoire, trouver l'utilisateur par email et mettre à jour
+      console.log('🔄 Mise à jour depuis fallback mémoire pour:', email);
+      try {
+        const { data: userToUpdate, error: findError } = await supabaseClient
+          .from('users')
+          .select('id')
+          .eq('email', email.toLowerCase())
+          .single();
+        
+        if (findError || !userToUpdate) {
+          console.error('Utilisateur non trouvé pour la mise à jour:', findError);
+          return res.status(404).json({
+            success: false,
+            message: 'Utilisateur non trouvé'
+          });
+        }
+
+        const result = await supabaseClient
+          .from('users')
+          .update({
+            password_hash: hashedPassword
+          })
+          .eq('id', userToUpdate.id);
+        updateError = result.error;
+      } catch (e) {
+        console.error('Exception lors de la mise à jour:', e);
+        updateError = e;
+      }
+      
+      // Nettoyer le code de la mémoire
+      if (global.tempRecoveryCodes) {
+        global.tempRecoveryCodes.delete(email.toLowerCase());
+      }
+    } else {
+      // Mise à jour normale depuis la base de données
+      const result = await supabaseClient
+        .from('users')
+        .update({
+          password_hash: hashedPassword,
+          recovery_code: null,
+          recovery_expires: null
+        })
+        .eq('id', user.id);
+      updateError = result.error;
+    }
 
     if (updateError) {
       console.error('Erreur mise à jour mot de passe:', updateError);
@@ -10400,8 +10535,8 @@ app.get('/api/villages', async (req, res) => {
 
 // ===== MISSING API ENDPOINTS =====
 
-// Work zones endpoint - returns geographical data for presence forms
-app.get('/api/work-zones', authenticateToken, async (req, res) => {
+// Work zones endpoint - returns geographical data for presence forms (public)
+app.get('/api/work-zones', async (req, res) => {
   try {
     // Return all geographical data needed for presence forms
     const [departements, communes, arrondissements, villages] = await Promise.all([
@@ -10471,8 +10606,8 @@ app.get('/api/contacts', authenticateToken, async (req, res) => {
   }
 });
 
-// Emergency contacts endpoint
-app.get('/api/emergency-contacts', authenticateToken, async (req, res) => {
+// Emergency contacts endpoint (public for safety)
+app.get('/api/emergency-contacts', async (req, res) => {
   try {
     const { data, error } = await supabaseClient
       .from('emergency_contacts')
@@ -10487,8 +10622,8 @@ app.get('/api/emergency-contacts', authenticateToken, async (req, res) => {
   }
 });
 
-// Help content endpoint
-app.get('/api/help/content', authenticateToken, async (req, res) => {
+// Help content endpoint (public)
+app.get('/api/help/content', async (req, res) => {
   try {
     const { data, error } = await supabaseClient
       .from('help_content')

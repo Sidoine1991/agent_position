@@ -7,6 +7,16 @@ let statusPieChart = null;
 const apiBase = '/api';
 let cachedSupabaseConfig = null;
 
+/**
+ * Nettoie et normalise un nom de projet
+ * @param {string} projectName - Le nom du projet à nettoyer
+ * @returns {string} Le nom du projet normalisé (minuscules, espaces trimés)
+ */
+function cleanProjectName(projectName) {
+  if (!projectName) return '';
+  return String(projectName).trim().toLowerCase();
+}
+
 function getSupabaseConfig() {
   if (cachedSupabaseConfig) return cachedSupabaseConfig;
   try {
@@ -5562,8 +5572,10 @@ function filterSummaryTableByProject(project) {
     if (project === 'all') {
       shouldShow = true;
     } else {
-      // Comparaison exacte du nom du projet
-      shouldShow = projectText === project;
+      // Comparaison normalisée des noms de projet (insensible à la casse et aux espaces)
+      const normalizedProjectText = cleanProjectName(projectText);
+      const normalizedFilterProject = cleanProjectName(project);
+      shouldShow = normalizedProjectText === normalizedFilterProject;
     }
     
     row.style.display = shouldShow ? '' : 'none';
@@ -5643,7 +5655,7 @@ function updateSummaryProjectFilter(summaryData) {
       // Extraire depuis les données si fournies
       uniqueProjects = [...new Set(summaryData.map(agent => {
         const project = agent.project || '';
-        return project.trim();
+        return cleanProjectName(project); // Normaliser le nom du projet
       }).filter(project => project && project !== '—' && project !== '-' && project !== ''))];
     } else {
       // Extraire depuis le DOM rendu
@@ -5653,14 +5665,14 @@ function updateSummaryProjectFilter(summaryData) {
         tbody.querySelectorAll('tr').forEach(row => {
           const cell = row.querySelector('td:nth-child(2)');
           if (!cell) return;
-          const value = (cell.textContent || '').trim();
+          const value = cleanProjectName(cell.textContent || ''); // Normaliser lors de l'extraction
           if (value && value !== '-' && value !== '—') projects.add(value);
         });
       }
       uniqueProjects = Array.from(projects).sort();
     }
     
-    console.log('Projets uniques du récapitulatif mensuel:', uniqueProjects);
+    console.log('Projets uniques du récapitulatif mensuel (normalisés):', uniqueProjects);
     
     // Mettre à jour le menu déroulant
     populateProjectFilterMenu('summary-project-filter-menu', uniqueProjects);

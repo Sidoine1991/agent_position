@@ -7,7 +7,7 @@
   let currentUser = null;
   let isAdmin = false;             // Admin strict
   let isSuperAdmin = false;        // Super admin (accès complet)
-  let isSupervisorUser = false;    // Superviseur (doit voir tous les agents)
+  let isSupervisor = false;    // Superviseur (doit voir tous les agents)
   let hasExtendedAccess = false;   // Admin ou superviseur (accès multi-agents)
   let currentUserId = null;
   let currentUserProject = null;
@@ -64,6 +64,15 @@
     setTimeout(() => {
       loadActivityFollowUp();
     }, 1000);
+
+    // Ajouter l'écouteur pour le filtre projet du tableau de suivi
+    const activityProjectFilter = document.getElementById('activity-project-filter');
+    if (activityProjectFilter) {
+      activityProjectFilter.addEventListener('change', () => {
+        console.log('🔄 Filtre projet du tableau de suivi changé:', activityProjectFilter.value);
+        loadActivityFollowUp();
+      });
+    }
   });
 
   /**
@@ -146,13 +155,16 @@
       projectFilterValue: projectFilter?.value
     });
 
-    // Vérifier le rôle de l'utilisateur (basé sur les flags globaux mis à jour dans loadUserInfo)
-    const userRole = currentUser?.role?.toLowerCase() || '';
-    const isSupervisor = isSupervisorUser || isAdmin || isSuperAdmin;
+    // Obtenir tous les agents du projet sélectionné
+    let projectAgents = agents;
+    if (projectFilter && projectFilter.value) {
+      const normalizedSelectedProject = normalizeProjectName(projectFilter.value);
+      projectAgents = agents.filter(agent => 
+        normalizeProjectName(agent.project_name) === normalizedSelectedProject
+      );
+    }
     
-    console.log('🔑 Rôle utilisateur:', { userRole, isSuperAdmin, isAdmin, isSupervisor });
-    
-    // Pour les agents non-superviseurs et non-superadmins, forcer le filtre sur leur projet et leur utilisateur
+    // Pour les non-superviseurs et non-superadmins, forcer le filtre sur leur projet et leur utilisateur
     if (!hasExtendedAccess && currentUserId) {
       const currentAgent = agents.find(a => a.id === currentUserId);
       if (currentAgent) {
@@ -179,15 +191,6 @@
       }
     }
 
-    // Obtenir tous les agents du projet sélectionné
-    let projectAgents = agents;
-    if (projectFilter && projectFilter.value) {
-      const normalizedSelectedProject = normalizeProjectName(projectFilter.value);
-      projectAgents = agents.filter(agent => 
-        normalizeProjectName(agent.project_name) === normalizedSelectedProject
-      );
-    }
-    
     // Pour les non-superviseurs et non-superadmins, ne garder que leur propre entrée
     if (!hasExtendedAccess && currentUserId) {
       projectAgents = projectAgents.filter(agent => agent.id === currentUserId);
@@ -423,12 +426,22 @@
       });
     }
 
-    // Extraire les projets uniques pour le filtre
-    const uniqueProjects = [...new Set(Array.from(agentsStats.values()).map(a => a.project_name).filter(p => p))];
-    updateProjectFilter(uniqueProjects);
+    // Extraire les projets uniques pour le filtre (tous les projets disponibles)
+    const allProjects = [...new Set(agents.map(agent => agent.project_name).filter(p => p && p.trim()))];
+    // Note: updateActivityProjectFilter() is already called in loadActivities(), so the activity filter should be populated
 
     // Les statistiques sont maintenant déjà filtrées selon tous les critères
     let filteredStats = Array.from(agentsStats.values());
+
+    // Appliquer le filtre projet du tableau de suivi si sélectionné
+    const activityProjectFilter = document.getElementById('activity-project-filter');
+    if (activityProjectFilter && activityProjectFilter.value) {
+      const selectedProject = normalizeProjectName(activityProjectFilter.value);
+      filteredStats = filteredStats.filter(stats =>
+        normalizeProjectName(stats.project_name) === selectedProject
+      );
+      console.log(`🏗️ Filtrage du tableau de suivi par projet: ${activityProjectFilter.value} (${filteredStats.length} agents restants)`);
+    }
 
     console.log('📊 Statistiques finales après tous les filtres:', {
       totalAgents: filteredStats.length,
@@ -1689,8 +1702,8 @@
         const roleLower = (user.role || '').toLowerCase();
         isSuperAdmin = roleLower === 'superadmin' || roleLower === 'super_admin';
         isAdmin = roleLower === 'admin' || isSuperAdmin;
-        isSupervisorUser = roleLower === 'superviseur' || roleLower === 'supervisor';
-        hasExtendedAccess = isAdmin || isSupervisorUser || isSuperAdmin;
+        isSupervisor = roleLower === 'superviseur' || roleLower === 'supervisor';
+        hasExtendedAccess = isAdmin || isSupervisor || isSuperAdmin;
 
         // Afficher le nom de l'utilisateur
         displayUserName(user);
@@ -1701,7 +1714,7 @@
         console.log('Utilisateur:', user.email, 'Rôle:', user.role, {
           isAdmin,
           isSuperAdmin,
-          isSupervisorUser,
+          isSupervisor,
           hasExtendedAccess,
           project: user.project_name
         });
@@ -2075,8 +2088,9 @@
 
     if (uniqueProjects) {
       // Utiliser les projets uniques fournis
-      uniqueProjects.forEach(projectName => {
-        const formattedName = formatProjectName(projectName);
+      const normalizedUniqueProjects = [...new Set(uniqueProjects.map(p => normalizeProjectName(p)))];
+      normalizedUniqueProjects.forEach(normalizedProject => {
+        const formattedName = formatProjectName(normalizedProject);
         const option = document.createElement('option');
         option.value = formattedName;
         option.textContent = formattedName;
@@ -2084,8 +2098,9 @@
       });
     } else {
       // Utiliser la liste projects globale
-      projects.forEach(project => {
-        const formattedName = formatProjectName(project.name);
+      const normalizedProjects = [...new Set(projects.map(p => normalizeProjectName(p.name)))];
+      normalizedProjects.forEach(normalizedProject => {
+        const formattedName = formatProjectName(normalizedProject);
         const option = document.createElement('option');
         option.value = formattedName;
         option.textContent = formattedName;
@@ -2096,12 +2111,14 @@
 
   // Mettre à jour le filtre de projets du tableau de suivi
   function updateActivityProjectFilter() {
-    // Essayer de trouver le sélecteur de projet dans les deux emplacements possibles
-    const projectFilter = document.getElementById('project-filter') || document.getElementById('activity-project-filter');
+    // Cibler spécifiquement le filtre du tableau de suivi
+    const projectFilter = document.getElementById('activity-project-filter');
     if (!projectFilter) {
-      console.warn('Élément de filtre de projet non trouvé');
+      console.warn('Élément activity-project-filter non trouvé');
       return;
     }
+
+    console.log('🔄 Mise à jour du filtre activity-project-filter avec', activities.length, 'activités et', projects.length, 'projets');
 
     // Garder une référence à la valeur actuellement sélectionnée
     const currentValue = projectFilter.value;
@@ -2111,19 +2128,22 @@
     activities.forEach(activity => {
       const projectName = activity.project_name || activity.projects?.name || activity.project;
       if (projectName) {
-        activityProjects.add(projectName.trim());
+        activityProjects.add(normalizeProjectName(projectName));
       }
     });
     
     // Ajouter également les projets déjà connus
     projects.forEach(project => {
       if (project.name) {
-        activityProjects.add(project.name.trim());
+        activityProjects.add(normalizeProjectName(project.name));
       }
     });
     
     // Convertir le Set en tableau et trier
     const projectNames = Array.from(activityProjects).sort();
+    
+    console.log('📋 Projets trouvés pour activity-project-filter:', projectNames);
+    console.log('🔢 Nombre total de projets uniques:', projectNames.length);
     
     // Sauvegarder l'état de sélection actuel
     const isExpanded = document.activeElement === projectFilter;
@@ -2132,13 +2152,15 @@
     projectFilter.innerHTML = '<option value="">Tous les projets</option>';
     
     // Ajouter chaque projet comme option
-    projectNames.forEach(projectName => {
-      if (projectName) { // Ne pas ajouter de valeurs vides
+    projectNames.forEach(normalizedProjectName => {
+      if (normalizedProjectName) { // Ne pas ajouter de valeurs vides
         const option = document.createElement('option');
-        option.value = projectName;
-        option.textContent = projectName;
+        const displayName = formatProjectName(normalizedProjectName);
+        option.value = displayName;
+        option.textContent = displayName;
+        console.log(`➕ Ajout option: "${displayName}" (normalized: "${normalizedProjectName}")`);
         // Si c'est le projet de l'utilisateur non-admin, le sélectionner par défaut
-        if (!hasExtendedAccess && currentUserProject && projectName === currentUserProject) {
+        if (!hasExtendedAccess && currentUserProject && normalizeProjectName(currentUserProject) === normalizedProjectName) {
           option.selected = true;
         }
         projectFilter.appendChild(option);
@@ -2146,8 +2168,8 @@
     });
     
     // Restaurer la sélection précédente si elle existe toujours
-    if (currentValue && projectNames.includes(currentValue)) {
-      projectFilter.value = currentValue;
+    if (currentValue && projectNames.includes(normalizeProjectName(currentValue))) {
+      projectFilter.value = formatProjectName(normalizeProjectName(currentValue));
     }
     
     // Si c'est un agent avec un projet spécifique, désactiver le filtre
@@ -2162,23 +2184,36 @@
 
   // Appliquer automatiquement le filtre projet pour un agent
   function applyAgentProjectFilter(projectName) {
-    const projectFilter = document.getElementById('project-filter') || document.getElementById('activity-project-filter');
-    if (projectFilter && projectName) {
-      projectFilter.value = projectName;
+    // Appliquer aux deux filtres de projet sur cette page
+    const projectFilters = [
+      document.getElementById('project-filter'),
+      document.getElementById('activity-project-filter')
+    ].filter(el => el !== null);
 
-      // Masquer le filtre projet pour les agents (ils ne voient que leur projet)
-      const projectFilterContainer = document.getElementById('project-filter').closest('.col-md-6');
-      if (projectFilterContainer) {
-        projectFilterContainer.style.display = 'none';
+    projectFilters.forEach(projectFilter => {
+      if (projectFilter && projectName) {
+        projectFilter.value = projectName;
       }
+    });
 
-      // Afficher le badge du projet de l'agent
-      const agentProjectBadge = document.getElementById('agent-project-badge');
-      const agentProjectName = document.getElementById('agent-project-name');
-      if (agentProjectBadge && agentProjectName) {
-        agentProjectName.textContent = projectName;
-        agentProjectBadge.style.display = 'block';
+    // Masquer le filtre projet pour les agents (ils ne voient que leur projet)
+    const projectFilterContainers = [
+      document.getElementById('project-filter')?.closest('.col-md-6'),
+      document.getElementById('activity-project-filter')?.parentElement
+    ].filter(el => el !== null);
+
+    projectFilterContainers.forEach(container => {
+      if (container) {
+        container.style.display = 'none';
       }
+    });
+
+    // Afficher le badge du projet de l'agent
+    const agentProjectBadge = document.getElementById('agent-project-badge');
+    const agentProjectName = document.getElementById('agent-project-name');
+    if (agentProjectBadge && agentProjectName) {
+      agentProjectName.textContent = projectName;
+      agentProjectBadge.style.display = 'block';
     }
   }
 
@@ -3382,6 +3417,37 @@
       }, 2000);
 
       showErrorMessage('Erreur lors de la synchronisation: ' + error.message);
+    }
+  }
+
+  /**
+   * Met à jour le filtre de projet avec la liste des projets disponibles
+   */
+  function updateProjectFilter(uniqueProjects) {
+    const projectFilter = document.getElementById('activity-project-filter');
+    if (!projectFilter) return;
+
+    // Sauvegarder la valeur sélectionnée actuelle
+    const currentValue = projectFilter.value;
+
+    // Vider le select (garder seulement l'option "Tous les projets")
+    projectFilter.innerHTML = '<option value="">Tous les projets</option>';
+
+    // Ajouter tous les projets disponibles
+    if (uniqueProjects && uniqueProjects.length > 0) {
+      uniqueProjects.forEach(project => {
+        if (project && project.trim()) {
+          const option = document.createElement('option');
+          option.value = project.trim();
+          option.textContent = project.trim();
+          projectFilter.appendChild(option);
+        }
+      });
+    }
+
+    // Restaurer la valeur sélectionnée si elle existe encore
+    if (currentValue && Array.from(projectFilter.options).some(opt => opt.value === currentValue)) {
+      projectFilter.value = currentValue;
     }
   }
 

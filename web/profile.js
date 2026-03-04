@@ -569,6 +569,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (changeAvatarBtn) {
       changeAvatarBtn.addEventListener('click', changeAvatar);
     }
+
+    // Gestion du bouton de vidage du cache
+    const clearCacheBtn = document.getElementById('clear-cache-link');
+    if (clearCacheBtn) {
+      clearCacheBtn.addEventListener('click', function(e) {
+        e.preventDefault();
+        clearAppCache();
+      });
+    }
     
     // Gestion du formulaire de changement de mot de passe
     $('password-form').addEventListener('submit', async (e) => {
@@ -752,6 +761,89 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 });
+
+// Fonction pour vider le cache de l'application
+function clearAppCache() {
+  try {
+    // Confirmation de l'utilisateur
+    if (!confirm('Êtes-vous sûr de vouloir vider le cache de l\'application ?\n\nCela supprimera :\n• Les données temporaires\n• Les fichiers mis en cache\n• Les préférences locales\n\nL\'application se rechargera automatiquement.')) {
+      return;
+    }
+
+    console.log('🗑️ Début du vidage du cache...');
+
+    // Liste des clés à nettoyer (données utilisateur)
+    const keysToRemove = [
+      'userProfile',
+      'loginData',
+      'userEmail',
+      'userName',
+      'userRole',
+      'lastUserEmail',
+      'profile_filter_email',
+      'onboardingPrompted',
+      'presence_update'
+    ];
+
+    // Supprimer les données utilisateur du localStorage
+    keysToRemove.forEach(key => {
+      try {
+        localStorage.removeItem(key);
+        console.log(`✅ Supprimé: ${key}`);
+      } catch (e) {
+        console.warn(`⚠️ Impossible de supprimer ${key}:`, e.message);
+      }
+    });
+
+    // Supprimer également les données liées aux tokens JWT
+    try {
+      const allKeys = Object.keys(localStorage);
+      allKeys.forEach(key => {
+        if (key.includes('jwt') || key.includes('token') || key.includes('auth')) {
+          localStorage.removeItem(key);
+          console.log(`✅ Supprimé: ${key}`);
+        }
+      });
+    } catch (e) {
+      console.warn('Erreur lors du nettoyage des tokens:', e.message);
+    }
+
+    // Utiliser les fonctions du script clear-cache.js pour vider le cache système
+    try {
+      if (typeof clearAll === 'function') {
+        clearAll();
+      } else {
+        // Fallback si clearAll n'est pas disponible
+        if ('caches' in window) {
+          caches.keys().then(names => {
+            names.forEach(name => {
+              caches.delete(name);
+              console.log(`✅ Cache supprimé: ${name}`);
+            });
+          });
+        }
+        sessionStorage.clear();
+        console.log('✅ SessionStorage nettoyé');
+      }
+    } catch (e) {
+      console.warn('Erreur lors du nettoyage du cache système:', e.message);
+    }
+
+    console.log('✅ Cache vidé avec succès');
+
+    // Notification de succès
+    alert('Cache vidé avec succès !\n\nL\'application va se recharger...');
+
+    // Recharger la page après un court délai
+    setTimeout(() => {
+      window.location.reload();
+    }, 500);
+
+  } catch (error) {
+    console.error('❌ Erreur lors du vidage du cache:', error);
+    alert('Erreur lors du vidage du cache: ' + error.message);
+  }
+}
 
 // Fonction pour recalculer le pourcentage de complétion du profil
 function updateProfileCompletion() {

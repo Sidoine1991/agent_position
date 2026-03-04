@@ -1874,6 +1874,15 @@
                 });
             }
 
+            // Bouton "Mot de passe oublié"
+            const forgotPasswordBtn = document.getElementById('forgot-password-btn');
+            if (forgotPasswordBtn) {
+                forgotPasswordBtn.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    showForgotPasswordModal();
+                });
+            }
+
         });
 
         // Fonction centralisée pour vider le cache du navigateur
@@ -1901,6 +1910,240 @@
             } catch (err) {
                 console.error('Erreur vidage cache:', err);
                 alert('Erreur lors du vidage du cache.');
+            }
+        }
+
+        // Fonction pour afficher la modal de mot de passe oublié
+        function showForgotPasswordModal() {
+            const email = document.getElementById('email').value;
+            const modalHtml = `
+                <div id="forgot-password-modal" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 10000;">
+                    <div style="background: white; padding: 30px; border-radius: 10px; max-width: 400px; width: 90%; text-align: center;">
+                        <h3 style="margin-bottom: 20px; color: #333;">Réinitialisation du mot de passe</h3>
+                        <p style="margin-bottom: 20px; color: #666;">Entrez votre adresse email pour recevoir un code de réinitialisation.</p>
+                        <input type="email" id="reset-email" placeholder="Votre email" value="${email}" style="width: 100%; padding: 10px; margin-bottom: 15px; border: 1px solid #ddd; border-radius: 5px; box-sizing: border-box;" required>
+                        <div style="display: flex; gap: 10px; justify-content: center;">
+                            <button onclick="sendResetCode()" style="background: #007bff; color: white; padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer;">Envoyer le code</button>
+                            <button onclick="closeForgotPasswordModal()" style="background: #6c757d; color: white; padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer;">Annuler</button>
+                        </div>
+                        <div id="reset-message" style="margin-top: 15px; font-size: 14px;"></div>
+                    </div>
+                </div>
+            `;
+            document.body.insertAdjacentHTML('beforeend', modalHtml);
+        }
+
+        // Fonction pour fermer la modal
+        function closeForgotPasswordModal() {
+            const modal = document.getElementById('forgot-password-modal');
+            if (modal) {
+                modal.remove();
+            }
+        }
+
+        // Fonction pour envoyer le code de réinitialisation
+        async function sendResetCode() {
+            const email = document.getElementById('reset-email').value;
+            const messageDiv = document.getElementById('reset-message');
+            
+            console.log('🔄 Envoi du code de récupération pour:', email);
+            
+            if (!email) {
+                messageDiv.innerHTML = '<span style="color: red;">Veuillez entrer votre email.</span>';
+                return;
+            }
+
+            try {
+                messageDiv.innerHTML = '<span style="color: blue;">Envoi du code en cours...</span>';
+                console.log('📤 Envoi de la requête à /api/forgot-password');
+                
+                const response = await fetch('/api/forgot-password', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ email })
+                });
+
+                console.log('📨 Réponse reçue:', response.status);
+                const data = await response.json();
+                console.log('📊 Données reçues:', data);
+
+                if (data.success) {
+                    console.log('✅ Succès de l\'envoi du code');
+                    if (data.emailConfigured === false) {
+                        // Email non configuré - afficher le code directement
+                        messageDiv.innerHTML = `<span style="color: orange;">Email non configuré. Le code a été généré et affiché dans la console du serveur.</span>`;
+                        // Afficher le formulaire de code
+                        setTimeout(() => {
+                            console.log('⏰ Affichage du formulaire de code (email non configuré)');
+                            showResetCodeForm(email);
+                        }, 1500);
+                    } else {
+                        messageDiv.innerHTML = '<span style="color: green;">Code envoyé ! Vérifiez votre email.</span>';
+                        // Afficher le champ pour entrer le code
+                        setTimeout(() => {
+                            console.log('⏰ Affichage du formulaire de code (email configuré)');
+                            showResetCodeForm(email);
+                        }, 2000);
+                    }
+                } else {
+                    console.error('❌ Échec de l\'envoi du code:', data.message);
+                    messageDiv.innerHTML = `<span style="color: red;">${data.message}</span>`;
+                }
+            } catch (error) {
+                console.error('❌ Erreur lors de l\'envoi du code:', error);
+                messageDiv.innerHTML = '<span style="color: red;">Erreur de connexion. Veuillez réessayer.</span>';
+            }
+        }
+
+        // Fonction pour afficher le formulaire de saisie du code
+        function showResetCodeForm(email) {
+            console.log('🔍 Affichage du formulaire de code pour:', email);
+            
+            // Vérifier si le modal existe, sinon le créer
+            let modal = document.getElementById('forgot-password-modal');
+            if (!modal) {
+                console.log('⚠️ Modal non trouvé, création d\'un nouveau modal');
+                // Créer le modal s'il n'existe pas
+                const modalHtml = `
+                    <div id="forgot-password-modal" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 10000;">
+                    </div>
+                `;
+                document.body.insertAdjacentHTML('beforeend', modalHtml);
+                modal = document.getElementById('forgot-password-modal');
+            }
+            
+            console.log('📋 Modal trouvé/créé:', modal);
+            
+            if (modal) {
+                console.log('✅ Mise à jour du modal avec le formulaire de code');
+                const modalContent = `
+                    <div style="background: white; padding: 30px; border-radius: 10px; max-width: 400px; width: 90%; text-align: center;">
+                        <h3 style="margin-bottom: 20px; color: #333;">Réinitialisation du mot de passe</h3>
+                        <p style="margin-bottom: 15px; color: #666;">Un code a été envoyé à ${email}</p>
+                        <p style="margin-bottom: 20px; color: #007bff; font-size: 14px;">Vérifiez votre email et entrez le code ci-dessous</p>
+                        <input type="text" id="reset-code" placeholder="Code de réinitialisation" style="width: 100%; padding: 10px; margin-bottom: 10px; border: 1px solid #ddd; border-radius: 5px; box-sizing: border-box;" required>
+                        <input type="password" id="new-password" placeholder="Nouveau mot de passe" style="width: 100%; padding: 10px; margin-bottom: 10px; border: 1px solid #ddd; border-radius: 5px; box-sizing: border-box;" required>
+                        <input type="password" id="confirm-new-password" placeholder="Confirmer le mot de passe" style="width: 100%; padding: 10px; margin-bottom: 15px; border: 1px solid #ddd; border-radius: 5px; box-sizing: border-box;" required>
+                        <div style="display: flex; gap: 10px; justify-content: center;">
+                            <button onclick="resetPassword('${email}')" style="background: #28a745; color: white; padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer;">Réinitialiser</button>
+                            <button onclick="closeForgotPasswordModal()" style="background: #6c757d; color: white; padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer;">Annuler</button>
+                        </div>
+                        <div id="reset-final-message" style="margin-top: 15px; font-size: 14px;"></div>
+                    </div>
+                `;
+                console.log('📝 Contenu du modal qui sera inséré:', modalContent);
+                modal.innerHTML = modalContent;
+                console.log('✅ Formulaire de code affiché avec succès');
+                
+                // Focus sur le champ du code
+                setTimeout(() => {
+                    const codeInput = document.getElementById('reset-code');
+                    console.log('🔍 Recherche du champ reset-code après insertion:', codeInput);
+                    
+                    // Vérifier tous les modals présents
+                    const allModals = document.querySelectorAll('#forgot-password-modal');
+                    console.log('📋 Nombre de modals trouvés:', allModals.length);
+                    
+                    allModals.forEach((modal, index) => {
+                        console.log(`📋 Modal ${index}:`, modal.innerHTML.substring(0, 200) + '...');
+                    });
+                    
+                    if (codeInput) {
+                        console.log('✅ Champ du code trouvé, mise au focus');
+                        codeInput.focus();
+                    } else {
+                        console.error('❌ Champ reset-code non trouvé après insertion!');
+                        // Debug: voir tous les inputs avec reset-code
+                        const allInputs = document.querySelectorAll('input');
+                        console.log('📋 Tous les inputs trouvés:', Array.from(allInputs).map(input => ({id: input.id, type: input.type, placeholder: input.placeholder})));
+                    }
+                }, 100);
+            } else {
+                console.error('❌ Impossible de créer ou trouver le modal forgot-password-modal!');
+            }
+        }
+
+        // Fonction pour réinitialiser le mot de passe
+        async function resetPassword(email) {
+            console.log('🔄 Début de la réinitialisation pour:', email);
+            
+            const codeInput = document.getElementById('reset-code');
+            const newPasswordInput = document.getElementById('new-password');
+            const confirmPasswordInput = document.getElementById('confirm-new-password');
+            const messageDiv = document.getElementById('reset-final-message');
+            
+            console.log('📋 Éléments trouvés:', {
+                codeInput,
+                newPasswordInput,
+                confirmPasswordInput,
+                messageDiv
+            });
+            
+            const code = codeInput ? codeInput.value : null;
+            const newPassword = newPasswordInput ? newPasswordInput.value : null;
+            const confirmPassword = confirmPasswordInput ? confirmPasswordInput.value : null;
+            
+            console.log('📝 Valeurs récupérées:', {
+                code: `"${code}"`,
+                newPassword: `"${newPassword}"`,
+                confirmPassword: `"${confirmPassword}"`
+            });
+
+            if (!codeInput || !newPasswordInput || !confirmPasswordInput) {
+                if (messageDiv) {
+                    messageDiv.innerHTML = '<span style="color: red;">Erreur: Champs du formulaire non trouvés.</span>';
+                }
+                return;
+            }
+
+            if (!code || !newPassword || !confirmPassword) {
+                messageDiv.innerHTML = '<span style="color: red;">Veuillez remplir tous les champs.</span>';
+                return;
+            }
+
+            if (newPassword !== confirmPassword) {
+                messageDiv.innerHTML = '<span style="color: red;">Les mots de passe ne correspondent pas.</span>';
+                return;
+            }
+
+            if (newPassword.length < 6) {
+                messageDiv.innerHTML = '<span style="color: red;">Le mot de passe doit contenir au moins 6 caractères.</span>';
+                return;
+            }
+
+            try {
+                messageDiv.innerHTML = '<span style="color: blue;">Réinitialisation en cours...</span>';
+                console.log('📤 Envoi de la requête de réinitialisation');
+
+                const response = await fetch('/api/reset-password', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ email, code, password: newPassword })
+                });
+
+                console.log('📨 Réponse reçue:', response.status);
+                const data = await response.json();
+                console.log('📊 Données reçues:', data);
+
+                if (data.success) {
+                    messageDiv.innerHTML = '<span style="color: green;">Mot de passe réinitialisé avec succès !</span>';
+                    setTimeout(() => {
+                        closeForgotPasswordModal();
+                        // Remplir le formulaire de connexion avec l'email
+                        document.getElementById('email').value = email;
+                        document.getElementById('password').value = '';
+                        document.getElementById('password').focus();
+                    }, 2000);
+                } else {
+                    messageDiv.innerHTML = `<span style="color: red;">${data.message}</span>`;
+                }
+            } catch (error) {
+                console.error('❌ Erreur lors de la réinitialisation:', error);
+                messageDiv.innerHTML = '<span style="color: red;">Erreur de connexion. Veuillez réessayer.</span>';
             }
         }
     </script>

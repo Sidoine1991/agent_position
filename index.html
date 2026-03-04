@@ -3,14 +3,2210 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Presence CCR-B - Redirection</title>
+    <title>Presence CCR-B - Agent</title>
     <script>
-        // Redirection automatique vers la page d'accueil
-        window.location.href = '/home.html';
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js')
+            .then(registration => console.log('SW registered: ', registration))
+            .catch(registrationError => console.log('SW registration failed: ', registrationError));
+        });
+      }
     </script>
+    <script src="/web-config.js"></script>
+    <script>
+        // Log pour identifier quel fichier est chargé
+        console.log('📁 FICHIER PRINCIPAL CHARGÉ: d:\\Dev\\presence_ccrb\\index.html');
+        console.log('📁 URL:', window.location.href);
+        console.log('📁 Date de modification:', document.lastModified);
+    </script>
+    <meta name="supabase-url" content="">
+    <meta name="supabase-anon-key" content="">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <link rel="stylesheet" href="/styles.css?v=4" />
+    <link rel="stylesheet" href="/styles-tailwind.css?v=1" />
+    <link rel="stylesheet" href="/modern-ui.css?v=1" />
+    <link rel="stylesheet" href="/professional-homepage.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+      (() => {
+        if (window.__authFetchPatched) return;
+        window.__authFetchPatched = true;
+        const TOKEN_KEYS = ['jwt', 'access_token', 'token', 'sb-access-token', 'sb:token'];
+        const originalFetch = window.fetch;
+
+        const resolveToken = () => {
+          for (const key of TOKEN_KEYS) {
+            const value = localStorage.getItem(key) || sessionStorage.getItem(key);
+            if (value && value.length > 20) return value.trim();
+          }
+          if (typeof window.jwt === 'string' && window.jwt.length > 20) return window.jwt.trim();
+          return '';
+        };
+
+        const shouldAttachAuth = (targetUrl) => {
+          try {
+            const absolute = new URL(targetUrl, window.location.origin);
+            return absolute.origin === window.location.origin && absolute.pathname.startsWith('/api');
+          } catch {
+            return false;
+          }
+        };
+
+        window.fetch = function patchedFetch(input, init = {}) {
+          try {
+            const requestUrl = typeof input === 'string' ? input : input?.url;
+            if (requestUrl && shouldAttachAuth(requestUrl)) {
+              const token = resolveToken();
+              if (token) {
+                const baseHeaders =
+                  init.headers ||
+                  (input instanceof Request ? input.headers : undefined) ||
+                  {};
+                const headers = new Headers(baseHeaders);
+                if (!headers.has('Authorization')) {
+                  headers.set('Authorization', `Bearer ${token}`);
+                }
+                init = { ...init, headers };
+              }
+            }
+          } catch (error) {
+            console.warn('Auth fetch interceptor error:', error);
+          }
+          return originalFetch.call(this, input, init);
+        };
+      })();
+    </script>
+    <script src="/session-manager.js"></script>
+    <script src="/auth.js?v=2" defer></script>
+    <style>
+      /* Ultra Modern Navbar avec Glassmorphism Avancé */
+      .ultra-navbar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        z-index: 1000;
+        background: rgba(255, 255, 255, 0.1);
+        backdrop-filter: blur(25px);
+        -webkit-backdrop-filter: blur(25px);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+        box-shadow:
+          0 8px 32px rgba(0, 0, 0, 0.1),
+          inset 0 1px 0 rgba(255, 255, 255, 0.3);
+        padding: 20px 40px;
+        min-height: 90px;
+        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        overflow: hidden;
+        position: relative;
+      }
+
+      .ultra-navbar::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background:
+          radial-gradient(circle at 20% 80%, rgba(120, 119, 198, 0.1) 0%, transparent 50%),
+          radial-gradient(circle at 80% 20%, rgba(255, 119, 198, 0.1) 0%, transparent 50%),
+          radial-gradient(circle at 40% 40%, rgba(120, 219, 255, 0.1) 0%, transparent 50%);
+        animation: particleFloat 20s ease-in-out infinite;
+        pointer-events: none;
+      }
+
+      @keyframes particleFloat {
+        0%, 100% {
+          transform: translateY(0px) rotate(0deg);
+          opacity: 0.5;
+        }
+        25% {
+          transform: translateY(-10px) rotate(90deg);
+          opacity: 0.8;
+        }
+        50% {
+          transform: translateY(-20px) rotate(180deg);
+          opacity: 0.6;
+        }
+        75% {
+          transform: translateY(-10px) rotate(270deg);
+          opacity: 0.9;
+        }
+      }
+
+      .ultra-navbar.scrolled {
+        background: rgba(255, 255, 255, 0.15);
+        backdrop-filter: blur(35px);
+        -webkit-backdrop-filter: blur(35px);
+        box-shadow:
+          0 12px 50px rgba(0, 0, 0, 0.15),
+          inset 0 1px 0 rgba(255, 255, 255, 0.4);
+        padding: 15px 40px;
+        min-height: 75px;
+        transform: translateY(0);
+      }
+
+      .ultra-navbar-content {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        max-width: 1400px;
+        margin: 0 auto;
+        position: relative;
+        z-index: 2;
+      }
+
+      .ultra-brand {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        text-decoration: none;
+        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        position: relative;
+        cursor: pointer;
+      }
+
+      .ultra-brand:hover {
+        transform: translateY(-3px) scale(1.02);
+        filter: drop-shadow(0 10px 25px rgba(102, 126, 234, 0.3));
+      }
+
+      .ultra-logo {
+        width: 60px;
+        height: 60px;
+        border-radius: 20px;
+        background: linear-gradient(135deg,
+          #667eea 0%, #764ba2 25%,
+          #f093fb 50%, #f5576c 75%,
+          #4facfe 100%);
+        background-size: 300% 300%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow:
+          0 10px 30px rgba(102, 126, 234, 0.3),
+          inset 0 1px 0 rgba(255, 255, 255, 0.3);
+        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        position: relative;
+        overflow: hidden;
+        animation: logoGlow 3s ease-in-out infinite alternate;
+      }
+
+      @keyframes logoGlow {
+        0% {
+          box-shadow:
+            0 10px 30px rgba(102, 126, 234, 0.3),
+            inset 0 1px 0 rgba(255, 255, 255, 0.3);
+          background-position: 0% 50%;
+        }
+        100% {
+          box-shadow:
+            0 15px 40px rgba(102, 126, 234, 0.5),
+            inset 0 1px 0 rgba(255, 255, 255, 0.5);
+          background-position: 100% 50%;
+        }
+      }
+
+      .ultra-logo img {
+        width: 36px;
+        height: 36px;
+        object-fit: contain;
+        filter: brightness(0) invert(1);
+        transition: all 0.3s ease;
+      }
+
+      .ultra-brand:hover .ultra-logo {
+        transform: rotate(10deg) scale(1.1);
+        animation-duration: 1s;
+      }
+
+      .ultra-brand-text h1 {
+        margin: 0;
+        font-size: 28px;
+        font-weight: 800;
+        background: linear-gradient(135deg,
+          #667eea 0%, #764ba2 25%,
+          #f093fb 50%, #f5576c 75%,
+          #4facfe 100%);
+        background-size: 300% 300%;
+        background-clip: text;
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        animation: textGradient 4s ease-in-out infinite;
+        letter-spacing: -1px;
+        text-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+      }
+
+      @keyframes textGradient {
+        0%, 100% { background-position: 0% 50%; }
+        50% { background-position: 100% 50%; }
+      }
+
+      .ultra-brand-subtitle {
+        font-size: 11px;
+        color: rgba(107, 114, 128, 0.9);
+        margin: 0;
+        font-weight: 600;
+        opacity: 0.8;
+        letter-spacing: 0.5px;
+        text-transform: uppercase;
+        transition: all 0.3s ease;
+      }
+
+      .ultra-brand:hover .ultra-brand-subtitle {
+        opacity: 1;
+        color: rgba(102, 126, 234, 0.9);
+      }
+
+      .ultra-nav-container {
+        position: relative;
+      }
+
+      .ultra-nav-menu {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        background: rgba(255, 255, 255, 0.15);
+        backdrop-filter: blur(15px);
+        border-radius: 25px;
+        padding: 6px;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        box-shadow:
+          0 8px 32px rgba(0, 0, 0, 0.1),
+          inset 0 1px 0 rgba(255, 255, 255, 0.3);
+        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        position: relative;
+        overflow: hidden;
+      }
+
+      .ultra-nav-menu::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: linear-gradient(45deg,
+          transparent 0%,
+          rgba(102, 126, 234, 0.05) 25%,
+          rgba(244, 114, 182, 0.05) 50%,
+          rgba(102, 126, 234, 0.05) 75%,
+          transparent 100%);
+        background-size: 200% 200%;
+        animation: navShimmer 6s ease-in-out infinite;
+        pointer-events: none;
+      }
+
+      @keyframes navShimmer {
+        0%, 100% { background-position: 0% 50%; }
+        50% { background-position: 100% 50%; }
+      }
+
+      .ultra-nav-link {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 14px 22px;
+        text-decoration: none;
+        color: #374151;
+        font-weight: 700;
+        font-size: 14px;
+        border-radius: 20px;
+        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        position: relative;
+        overflow: hidden;
+        white-space: nowrap;
+        z-index: 1;
+        cursor: pointer;
+      }
+
+      .ultra-nav-link::before {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 0;
+        height: 0;
+        background: radial-gradient(circle, rgba(102, 126, 234, 0.2) 0%, transparent 70%);
+        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        transform: translate(-50%, -50%);
+        border-radius: 50%;
+      }
+
+      .ultra-nav-link:hover::before {
+        width: 120px;
+        height: 120px;
+      }
+
+      .ultra-nav-link:hover {
+        background: rgba(102, 126, 234, 0.1);
+        color: #667eea;
+        transform: translateY(-2px);
+        box-shadow:
+          0 10px 30px rgba(102, 126, 234, 0.2),
+          inset 0 1px 0 rgba(255, 255, 255, 0.3);
+      }
+
+      .ultra-nav-link.active {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        background-size: 200% 200%;
+        color: white;
+        box-shadow:
+          0 10px 30px rgba(102, 126, 234, 0.4),
+          inset 0 1px 0 rgba(255, 255, 255, 0.3);
+        animation: activePulse 2s ease-in-out infinite;
+        transform: translateY(-2px);
+      }
+
+      @keyframes activePulse {
+        0%, 100% {
+          box-shadow:
+            0 10px 30px rgba(102, 126, 234, 0.4),
+            inset 0 1px 0 rgba(255, 255, 255, 0.3);
+        }
+        50% {
+          box-shadow:
+            0 12px 35px rgba(102, 126, 234, 0.6),
+            inset 0 1px 0 rgba(255, 255, 255, 0.4);
+        }
+      }
+
+      .ultra-nav-link i {
+        font-size: 16px;
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+
+      .ultra-nav-link:hover i {
+        transform: scale(1.2) rotate(5deg);
+      }
+
+      .ultra-nav-link.active i {
+        transform: scale(1.1);
+        filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.5));
+      }
+
+      .ultra-user-section {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+      }
+
+      .ultra-user-info {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 10px 18px;
+        background: rgba(255, 255, 255, 0.15);
+        backdrop-filter: blur(15px);
+        border-radius: 25px;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        box-shadow:
+          0 8px 32px rgba(0, 0, 0, 0.1),
+          inset 0 1px 0 rgba(255, 255, 255, 0.3);
+        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        cursor: pointer;
+        position: relative;
+        overflow: hidden;
+      }
+
+      .ultra-user-info::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: -100%;
+        width: 100%;
+        height: 100%;
+        background: linear-gradient(90deg, transparent, rgba(102, 126, 234, 0.1), transparent);
+        transition: left 0.6s;
+      }
+
+      .ultra-user-info:hover::before {
+        left: 100%;
+      }
+
+      .ultra-user-info:hover {
+        transform: translateY(-3px) scale(1.02);
+        box-shadow:
+          0 12px 40px rgba(0, 0, 0, 0.15),
+          inset 0 1px 0 rgba(255, 255, 255, 0.4);
+        background: rgba(255, 255, 255, 0.2);
+      }
+
+      .ultra-user-avatar {
+        width: 42px;
+        height: 42px;
+        border-radius: 50%;
+        object-fit: cover;
+        border: 3px solid #667eea;
+        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        position: relative;
+      }
+
+      .ultra-user-avatar::after {
+        content: '';
+        position: absolute;
+        top: -2px;
+        left: -2px;
+        right: -2px;
+        bottom: -2px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #667eea, #764ba2);
+        z-index: -1;
+        opacity: 0;
+        transition: opacity 0.4s ease;
+      }
+
+      .ultra-user-info:hover .ultra-user-avatar::after {
+        opacity: 1;
+      }
+
+      .ultra-user-info:hover .ultra-user-avatar {
+        border-color: transparent;
+        transform: scale(1.1);
+      }
+
+      .ultra-user-details {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+
+      .ultra-user-name {
+        font-weight: 700;
+        font-size: 15px;
+        color: #1f2937;
+        margin: 0;
+        transition: color 0.3s ease;
+      }
+
+      .ultra-user-info:hover .ultra-user-name {
+        color: #667eea;
+      }
+
+      .ultra-user-role {
+        font-size: 12px;
+        color: #6b7280;
+        margin: 0;
+        opacity: 0.8;
+        font-weight: 500;
+        transition: all 0.3s ease;
+      }
+
+      .ultra-user-info:hover .ultra-user-role {
+        opacity: 1;
+        color: #764ba2;
+      }
+
+      .ultra-logout-btn {
+        background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+        background-size: 200% 200%;
+        color: white;
+        border: none;
+        padding: 12px 20px;
+        border-radius: 20px;
+        font-weight: 700;
+        font-size: 13px;
+        cursor: pointer;
+        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        box-shadow:
+          0 8px 25px rgba(239, 68, 68, 0.3),
+          inset 0 1px 0 rgba(255, 255, 255, 0.2);
+        position: relative;
+        overflow: hidden;
+      }
+
+      .ultra-logout-btn::before {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 0;
+        height: 0;
+        background: radial-gradient(circle, rgba(255, 255, 255, 0.3) 0%, transparent 70%);
+        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        transform: translate(-50%, -50%);
+        border-radius: 50%;
+      }
+
+      .ultra-logout-btn:hover::before {
+        width: 120px;
+        height: 120px;
+      }
+
+      .ultra-logout-btn:hover {
+        transform: translateY(-3px) scale(1.05);
+        box-shadow:
+          0 12px 35px rgba(239, 68, 68, 0.5),
+          inset 0 1px 0 rgba(255, 255, 255, 0.3);
+        background-position: 100% 50%;
+      }
+
+      .ultra-login-btn {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        background-size: 200% 200%;
+        color: white;
+        border: none;
+        padding: 12px 20px;
+        border-radius: 20px;
+        font-weight: 700;
+        font-size: 13px;
+        cursor: pointer;
+        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        box-shadow:
+          0 8px 25px rgba(102, 126, 234, 0.3),
+          inset 0 1px 0 rgba(255, 255, 255, 0.2);
+        position: relative;
+        overflow: hidden;
+      }
+
+      .ultra-login-btn::before {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 0;
+        height: 0;
+        background: radial-gradient(circle, rgba(255, 255, 255, 0.3) 0%, transparent 70%);
+        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        transform: translate(-50%, -50%);
+        border-radius: 50%;
+      }
+
+      .ultra-login-btn:hover::before {
+        width: 120px;
+        height: 120px;
+      }
+
+      .ultra-login-btn:hover {
+        transform: translateY(-3px) scale(1.05);
+        box-shadow:
+          0 12px 35px rgba(102, 126, 234, 0.5),
+          inset 0 1px 0 rgba(255, 255, 255, 0.3);
+        background-position: 100% 50%;
+      }
+
+      /* Mobile Menu Toggle */
+      .ultra-mobile-toggle {
+        display: none;
+        flex-direction: column;
+        gap: 5px;
+        background: rgba(255, 255, 255, 0.15);
+        backdrop-filter: blur(15px);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 15px;
+        padding: 14px;
+        cursor: pointer;
+        box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
+        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        position: relative;
+        overflow: hidden;
+      }
+
+      .ultra-mobile-toggle::before {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 0;
+        height: 0;
+        background: radial-gradient(circle, rgba(102, 126, 234, 0.2) 0%, transparent 70%);
+        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        transform: translate(-50%, -50%);
+        border-radius: 50%;
+      }
+
+      .ultra-mobile-toggle:hover::before {
+        width: 100px;
+        height: 100px;
+      }
+
+      .ultra-mobile-toggle:hover {
+        background: rgba(255, 255, 255, 0.25);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+        transform: scale(1.05);
+      }
+
+      .ultra-mobile-toggle span {
+        width: 28px;
+        height: 3px;
+        background: linear-gradient(135deg, #667eea, #764ba2);
+        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        transform-origin: center;
+        border-radius: 2px;
+      }
+
+      .ultra-mobile-toggle.active span:nth-child(1) {
+        transform: rotate(45deg) translate(8px, 8px);
+      }
+
+      .ultra-mobile-toggle.active span:nth-child(2) {
+        opacity: 0;
+      }
+
+      .ultra-mobile-toggle.active span:nth-child(3) {
+        transform: rotate(-45deg) translate(8px, -8px);
+      }
+
+      /* Mobile Responsive */
+      @media (max-width: 1024px) {
+        .ultra-nav-menu {
+          position: fixed;
+          top: 90px;
+          left: -100%;
+          width: 320px;
+          height: calc(100vh - 90px);
+          flex-direction: column;
+          gap: 0;
+          background: rgba(255, 255, 255, 0.95);
+          backdrop-filter: blur(25px);
+          border: 1px solid rgba(255, 255, 255, 0.3);
+          border-radius: 0 25px 25px 0;
+          padding: 30px 20px;
+          box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+          transition: left 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+          z-index: 999;
+        }
+
+        .ultra-nav-menu.mobile-open {
+          left: 0;
+        }
+
+        .ultra-nav-link {
+          width: 100%;
+          justify-content: flex-start;
+          padding: 18px 24px;
+          margin: 6px 0;
+          border-radius: 15px;
+          font-size: 15px;
+        }
+
+        .ultra-mobile-toggle {
+          display: flex;
+        }
+      }
+
+      @media (max-width: 768px) {
+        .ultra-navbar {
+          padding: 15px 20px;
+          min-height: 75px;
+        }
+
+        .ultra-brand-text h1 {
+          font-size: 24px;
+        }
+
+        .ultra-user-info {
+          display: none;
+        }
+
+        .ultra-nav-menu {
+          width: 300px;
+        }
+      }
+
+    </style>
 </head>
 <body>
-    <p>Redirection vers la page d'accueil...</p>
-    <p>Si la redirection ne fonctionne pas, <a href="/home.html">cliquez ici</a>.</p>
+    <!-- Ultra Modern Navbar -->
+    <nav class="ultra-navbar" id="main-navbar">
+      <div class="ultra-navbar-content">
+        <!-- Brand Section -->
+        <a href="/" class="ultra-brand">
+          <div class="ultra-logo">
+            <img src="/Media/logo-ccrb.png" alt="CCR-B Logo">
+          </div>
+          <div class="ultra-brand-text">
+            <h1>Presence CCR-B</h1>
+            <p class="ultra-brand-subtitle">Plateforme Intelligente</p>
+          </div>
+        </a>
+
+        <!-- Mobile Menu Toggle -->
+        <button class="ultra-mobile-toggle" id="mobile-toggle">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+
+        <!-- Navigation Menu -->
+        <div class="ultra-nav-container">
+          <div class="ultra-nav-menu" id="nav-menu">
+            <a href="/" class="ultra-nav-link active" id="home-link">
+              <i class="fas fa-home"></i>
+              <span>Accueil</span>
+            </a>
+            <a href="#" class="ultra-nav-link" id="presence-link">
+              <i class="fas fa-map-marker-alt"></i>
+              <span>Présence</span>
+            </a>
+            <a href="#" class="ultra-nav-link" id="planning-link">
+              <i class="fas fa-calendar-alt"></i>
+              <span>Planning</span>
+            </a>
+            <a href="#" class="ultra-nav-link" id="dashboard-link">
+              <i class="fas fa-chart-line"></i>
+              <span>Dashboard</span>
+            </a>
+            <a href="#" class="ultra-nav-link" id="profile-link">
+              <i class="fas fa-user"></i>
+              <span>Profil</span>
+            </a>
+            <a href="#" class="ultra-nav-link" id="agents-link">
+              <i class="fas fa-users"></i>
+              <span>Agents</span>
+            </a>
+            <a href="#" class="ultra-nav-link" id="reports-link">
+              <i class="fas fa-chart-bar"></i>
+              <span>Rapports</span>
+            </a>
+            <a href="#" class="ultra-nav-link" id="admin-link">
+              <i class="fas fa-cog"></i>
+              <span>Admin</span>
+            </a>
+            <a href="#" class="ultra-nav-link" id="clear-cache-link">
+              <i class="fas fa-trash-alt"></i>
+              <span>Vider Cache</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- User Section -->
+        <div class="ultra-user-section" id="navbar-user">
+          <span class="ultra-user-info" id="user-info" style="display: none;">
+            <img src="/Media/default-avatar.png" alt="Avatar" class="ultra-user-avatar" id="user-avatar">
+            <div class="ultra-user-details">
+              <p class="ultra-user-name" id="user-name">Chargement...</p>
+              <p class="ultra-user-role" id="user-role">Utilisateur</p>
+            </div>
+          </span>
+          <button class="ultra-logout-btn" id="logout-btn" style="display: none;" data-action="logout">
+            <i class="fas fa-sign-out-alt"></i>
+            <span>Déconnexion</span>
+          </button>
+          <button class="ultra-login-btn" id="login-btn">
+            <i class="fas fa-sign-in-alt"></i>
+            <span>Connexion</span>
+          </button>
+        </div>
+      </div>
+    </nav>
+
+    <!-- Spacer for fixed navbar -->
+    <div style="height: 90px;"></div>
+
+    <!-- Images défilantes automatiques -->
+    <section class="carousel-section">
+      <div class="carousel-container">
+        <div class="carousel-slide" id="carousel-slide">
+          <!-- Images avec citations pour les agents -->
+          <div class="carousel-item active">
+            <img src="/Media/image_acceui.png" alt="Page d'accueil CCRB">
+            <div class="carousel-overlay">
+              <h3>CCR-B - Excellence Rizicole</h3>
+              <p>« Le succès n'est pas final, l'échec n'est pas fatal : c'est le courage de continuer qui compte. » — Winston Churchill</p>
+            </div>
+          </div>
+          <div class="carousel-item">
+            <img src="/Media/Bannière-CCRB.png" alt="Bannière CCRB">
+            <div class="carousel-overlay">
+              <h3>Bienvenue sur Présence CCR-B</h3>
+              <p>« N'abandonne pas aujourd'hui ce qui peut changer ta vie demain. »</p>
+            </div>
+          </div>
+          <div class="carousel-item">
+            <img src="/Media/img1.jpeg" alt="Image 1">
+            <div class="carousel-overlay">
+              <h3>Engagement sur le terrain</h3>
+              <p>« Chaque grand rêve commence par une décision. »</p>
+            </div>
+          </div>
+          <div class="carousel-item">
+            <img src="/Media/img2.jpeg" alt="Image 2">
+            <div class="carousel-overlay">
+              <h3>Présence vérifiable</h3>
+              <p>« Travaille en silence, laisse ton succès faire du bruit. »</p>
+            </div>
+          </div>
+          <div class="carousel-item">
+            <img src="/Media/img3.jpeg" alt="Image 3">
+            <div class="carousel-overlay">
+              <h3>Impact visible</h3>
+              <p>« Les difficultés préparent souvent les gens ordinaires à un destin extraordinaire. »</p>
+            </div>
+          </div>
+          <div class="carousel-item">
+            <img src="/Media/img4.jpeg" alt="Image 4">
+            <div class="carousel-overlay">
+              <h3>Territoires couverts</h3>
+              <p>« Crois en toi, même quand personne d'autre ne le fait. »</p>
+            </div>
+          </div>
+          <div class="carousel-item">
+            <img src="/Media/paarce2_riz.png" alt="Parcelle de riz 1">
+            <div class="carousel-overlay">
+              <h3>Parcelles Rizicoles</h3>
+              <p>« Le seul échec est d'arrêter d'essayer. »</p>
+            </div>
+          </div>
+          <div class="carousel-item">
+            <img src="/Media/parcelle_riz.jpeg" alt="Parcelle de riz 2">
+            <div class="carousel-overlay">
+              <h3>Production locale</h3>
+              <p>« Ton futur dépend de ce que tu fais maintenant, pas demain. »</p>
+            </div>
+          </div>
+          <div class="carousel-item">
+            <img src="/Media/PP CCRB.png" alt="Président CCR-B">
+            <div class="carousel-overlay">
+              <h3>Leadership Agricole</h3>
+              <p>« Rien ne change si rien ne change. »</p>
+            </div>
+          </div>
+          <div class="carousel-item">
+            <img src="/Media/siege_CCRB.png" alt="Siège CCR-B">
+            <div class="carousel-overlay">
+              <h3>Centre Opérationnel</h3>
+              <p>« La discipline est le pont entre les objectifs et la réussite. »</p>
+            </div>
+          </div>
+          <div class="carousel-item">
+            <img src="/Media/acceuil 2.png" alt="Accueil CCR-B 2">
+            <div class="carousel-overlay">
+              <h3>Innovation Rizicole</h3>
+              <p>« Sois plus fort que tes excuses. »</p>
+            </div>
+          </div>
+          <div class="carousel-item">
+            <img src="/Media/riz.png" alt="Grain de riz">
+            <div class="carousel-overlay">
+              <h3>Qualité Premium</h3>
+              <p>« Chaque jour est une nouvelle chance de réussir. »</p>
+            </div>
+          </div>
+          <div class="carousel-item">
+            <img src="/Media/parcelle_riz.png" alt="Parcelle rizicole">
+            <div class="carousel-overlay">
+              <h3>Terroir Béninois</h3>
+              <p>« Les rêves ne fonctionnent que si tu travailles pour eux. »</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Hero Section avec design moderne -->
+    <section class="hero-section">
+        <div class="hero-container">
+            <div class="hero-content animate-fade-in-up">
+                <h1>Suivi de Présence Intelligent pour les Agents CCR-B</h1>
+                <p>Plateforme moderne et professionnelle pour la gestion des présences, la planification des missions et le suivi en temps réel de vos équipes sur le terrain.</p>
+                
+                <div class="hero-buttons">
+                    <a href="#app-section" class="btn-primary">
+                        <i class="fas fa-user-check"></i>
+                        Accès Espace Agent
+                    </a>
+                    <a href="#features" class="btn-secondary">
+                        <i class="fas fa-play-circle"></i>
+                        Découvrir
+                    </a>
+                </div>
+            </div>
+            
+            <div class="hero-visual animate-fade-in-up">
+                <div class="hero-stats">
+                    <div class="stat-item">
+                        <div class="stat-number" id="total-agents">0</div>
+                        <div class="stat-label">Agents Actifs</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-number" id="daily-missions">0</div>
+                        <div class="stat-label">Missions/Jour</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-number" id="reliability-rate">0</div>
+                        <div class="stat-label">% Fiabilité</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-number" id="support-status">24/7</div>
+                        <div class="stat-label">Support</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Features Section -->
+    <section class="features-section" id="features">
+        <div class="section-header animate-fade-in-up">
+            <h2>Fonctionnalités Avancées</h2>
+            <p>Une solution complète adaptée aux besoins spécifiques de la gestion des agents sur le terrain</p>
+        </div>
+        
+        <div class="features-grid">
+            <div class="feature-card animate-fade-in-up">
+                <div class="feature-icon">
+                    <i class="fas fa-map-marker-alt"></i>
+                </div>
+                <h3>Géolocalisation Précise</h3>
+                <p>Suivi GPS en temps réel avec validation automatique de la présence sur site grâce à la géolocalisation avancée.</p>
+                <a href="#presence-section" class="feature-link">
+                    En savoir plus
+                    <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+            
+            <div class="feature-card animate-fade-in-up">
+                <div class="feature-icon">
+                    <i class="fas fa-camera"></i>
+                </div>
+                <h3>Preuve Photo</h3>
+                <p>Capture photo automatique avec horodatage et géolocalisation pour une validation irréfutable de la présence.</p>
+                <a href="#presence-section" class="feature-link">
+                    En savoir plus
+                    <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+            
+            <div class="feature-card animate-fade-in-up">
+                <div class="feature-icon">
+                    <i class="fas fa-calendar-alt"></i>
+                </div>
+                <h3>Planification Intelligente</h3>
+                <p>Gestion optimisée des plannings avec affectation automatique des missions et notification des agents.</p>
+                <a href="#" class="feature-link">
+                    En savoir plus
+                    <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+            
+            <div class="feature-card animate-fade-in-up">
+                <div class="feature-icon">
+                    <i class="fas fa-chart-line"></i>
+                </div>
+                <h3>Tableaux de Bord</h3>
+                <p>Analyses détaillées et rapports personnalisés pour une prise de décision éclairée en temps réel.</p>
+                <a href="#" class="feature-link">
+                    En savoir plus
+                    <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+            
+            <div class="feature-card animate-fade-in-up">
+                <div class="feature-icon">
+                    <i class="fas fa-mobile-alt"></i>
+                </div>
+                <h3>Application Mobile</h3>
+                <p>Interface mobile responsive et PWA pour un accès simplifié depuis n'importe quel appareil.</p>
+                <a href="#" class="feature-link">
+                    En savoir plus
+                    <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+            
+            <div class="feature-card animate-fade-in-up">
+                <div class="feature-icon">
+                    <i class="fas fa-shield-alt"></i>
+                </div>
+                <h3>Sécurité Maximale</h3>
+                <p>Données cryptées, authentification multi-facteurs et conformité RGPD pour protéger vos informations.</p>
+                <a href="#" class="feature-link">
+                    En savoir plus
+                    <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+        </div>
+    </section>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <div class="page-header">
+        <h2>Suivi des Agents</h2>
+        <p>Système de géolocalisation et de suivi des missions</p>
+        
+        <!-- Informations pour les utilisateurs non connectés -->
+        <div class="welcome-info" id="welcome-info">
+          <div class="info-cards grid grid-cols-1 md:grid-cols-3 gap-6 mt-8">
+            <div class="card p-6 text-center">
+              <div class="info-icon text-4xl mb-4">🔐</div>
+              <h3 class="text-xl font-bold text-gray-800 mb-3">Connexion</h3>
+              <p class="text-gray-600 mb-4">Connectez-vous avec vos identifiants pour accéder à votre espace personnel</p>
+              <button class="btn-secondary w-full" data-action="login">
+                <span class="btn-icon">🔐</span>
+                Se connecter
+              </button>
+            </div>
+            <div class="card p-6 text-center">
+              <div class="info-icon text-4xl mb-4">📝</div>
+              <h3 class="text-xl font-bold text-gray-800 mb-3">Inscription</h3>
+              <p class="text-gray-600 mb-4">Créez votre compte agent pour commencer à utiliser le système</p>
+              <a href="/register.html" class="btn-primary w-full" style="display: inline-block; text-decoration: none; text-align: center;">
+                <span class="btn-icon">📝</span>
+                Créer un compte
+              </a>
+            </div>
+            <div class="card p-6 text-center">
+              <div class="info-icon text-4xl mb-4">🗑️</div>
+              <h3 class="text-xl font-bold text-gray-800 mb-3">Vider le Cache</h3>
+              <p class="text-gray-600 mb-4">Nettoyez le cache de l'application pour résoudre les problèmes de performance ou de données obsolètes. Cela supprime les données temporaires et recharge l'application.</p>
+              <button class="btn-primary w-full" id="clear-cache-home-btn">
+                <span class="btn-icon">🗑️</span>
+                Vider le cache
+              </button>
+              <div class="mt-3 text-xs text-gray-500">
+                <strong>Comment ça marche :</strong><br>
+                • Supprime les données temporaires<br>
+                • Nettoie les fichiers en cache<br>
+                • Recharge automatiquement l'app
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Section authentification -->
+      <section id="auth-section" class="hidden">
+        <div class="auth-tabs flex bg-gray-100 rounded-lg p-1 mb-6">
+          <button class="auth-tab active flex-1 py-3 px-4 rounded-md font-medium transition-all duration-200" data-tab="login">Connexion</button>
+          <button class="auth-tab flex-1 py-3 px-4 rounded-md font-medium transition-all duration-200" data-tab="register">Inscription</button>
+        </div>
+        
+        <div id="login-form-container">
+          <h2>Connexion</h2>
+          <form id="login-form" autocomplete="on">
+            <input id="email" name="email" type="email" placeholder="Email" autocomplete="email" required />
+            <input id="password" name="password" type="password" placeholder="Mot de passe" autocomplete="current-password" required />
+            <button id="login-btn" type="submit">Se connecter</button>
+            <div style="text-align: center; margin-top: 12px;">
+              <button type="button" id="forgot-password-btn" style="background: none; border: none; color: #007bff; text-decoration: underline; cursor: pointer; font-size: 14px;">
+                Mot de passe oublié ?
+              </button>
+            </div>
+          </form>
+        </div>
+        
+        <div id="register-form-container" style="display: none;">
+          <h2>Inscription</h2>
+          <form id="register-form" autocomplete="on">
+            <input id="reg-name" name="name" type="text" placeholder="Nom complet" required />
+            <input id="reg-email" name="email" type="email" placeholder="Email" autocomplete="email" required />
+            <input id="reg-password" name="password" type="password" placeholder="Mot de passe (min 6 caractères)" autocomplete="new-password" required />
+            <input id="reg-confirm-password" name="confirm-password" type="password" placeholder="Confirmer le mot de passe" autocomplete="new-password" required />
+            <button type="submit">Créer mon compte</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- Section application pour agents connectés -->
+      <section id="app-section" class="hidden">
+        <!-- Profil de l'agent -->
+        <div id="agent-profile" class="agent-profile hidden">
+          <img id="agent-avatar" src="/Media/default-avatar.png" alt="Photo de profil" class="agent-avatar">
+          <div class="agent-info">
+            <h3 id="agent-name">Nom de l'agent</h3>
+            <div class="agent-details">
+              <div class="detail-item">
+                <strong>Téléphone:</strong>
+                <span id="agent-phone">-</span>
+              </div>
+              <div class="detail-item">
+                <strong>Statut:</strong>
+                <span id="agent-role">-</span>
+              </div>
+              <div class="detail-item">
+                <strong>Projet:</strong>
+                <span id="agent-project">-</span>
+              </div>
+              <div class="detail-item">
+                <strong>Période:</strong>
+                <span id="agent-planning">-</span>
+              </div>
+              <div class="detail-item">
+                <strong>Zone:</strong>
+                <span id="agent-zone">-</span>
+              </div>
+              <div class="detail-item">
+                <strong>Jours/mois:</strong>
+                <span id="agent-expected-days">-</span>
+              </div>
+            </div>
+          </div>
+          <img src="/Media/logo-ccrb.png" alt="Logo organisation" class="org-logo" onerror="this.style.display='none'">
+        </div>
+
+        <!-- Outils rapides -->
+        <div class="card">
+          <h2>🛠️ Outils Rapides</h2>
+          <div class="info-cards grid grid-cols-1 gap-4 mt-4">
+            <div class="card p-6 text-center border-2 border-gray-200">
+              <div class="info-icon text-4xl mb-4">🗑️</div>
+              <h3 class="text-xl font-bold text-gray-800 mb-3">Vider le Cache</h3>
+              <p class="text-gray-600 mb-4">Nettoyez le cache de l'application pour résoudre les problèmes de performance ou de données obsolètes. Cela supprime les données temporaires et recharge l'application.</p>
+              <button class="btn-primary w-full" id="clear-cache-app-btn">
+                <span class="btn-icon">🗑️</span>
+                Vider le cache
+              </button>
+              <div class="mt-3 text-xs text-gray-500">
+                <strong>Comment ça marche :</strong><br>
+                • Supprime les données temporaires<br>
+                • Nettoie les fichiers en cache<br>
+                • Recharge automatiquement l'app
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tableau de bord des métriques -->
+        <div class="card">
+          <h2>📊 Tableau de Bord</h2>
+          <div class="metrics-grid">
+            <div class="metric-card">
+              <div class="metric-icon">📅</div>
+              <div class="metric-content">
+                <div class="metric-value" id="days-worked">-</div>
+                <div class="metric-label">Jours travaillés ce mois</div>
+              </div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-icon">📍</div>
+              <div class="metric-content">
+                <div class="metric-value" id="checkins-today">-</div>
+                <div class="metric-label">Pointages aujourd'hui</div>
+              </div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-icon">📸</div>
+              <div class="metric-content">
+                <div class="metric-value" id="photos-taken">-</div>
+                <div class="metric-label">Photos ce mois</div>
+              </div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-icon">🎯</div>
+              <div class="metric-content">
+                <div class="metric-value" id="completion-rate">-</div>
+                <div class="metric-label">Taux de réalisation</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Calendrier de présence (repris de l'ancien index) -->
+        <div class="card">
+          <h2>📅 Calendrier de Présence</h2>
+          <div class="calendar-container">
+            <div class="calendar-header">
+              <button id="prev-month" class="calendar-nav-btn">‹</button>
+              <h3 id="current-month-year"></h3>
+              <button id="next-month" class="calendar-nav-btn">›</button>
+            </div>
+            <div class="calendar-grid" id="calendar-grid">
+              <!-- Le calendrier sera généré dynamiquement par app.js -->
+            </div>
+            <div class="calendar-legend">
+              <div class="legend-item">
+                <span class="legend-color present"></span>
+                <span>Présent</span>
+              </div>
+              <div class="legend-item">
+                <span class="legend-color absent"></span>
+                <span>Absent</span>
+              </div>
+              <div class="legend-item">
+                <span class="legend-color partial"></span>
+                <span>Partiel</span>
+              </div>
+              <div class="legend-item">
+                <span class="legend-color today"></span>
+                <span>Aujourd'hui</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section Présence Terrain -->
+        <div class="card">
+          <h2>Présence terrain</h2>
+          <div class="row">
+            <div class="geo-input-group">
+              <label for="departement">Département *</label>
+              <select id="departement"></select>
+              <input type="text" id="departement-manual" placeholder="Ou saisir manuellement..." style="display: none;">
+              <button type="button" id="toggle-departement" class="toggle-input-btn">✏️</button>
+            </div>
+            <div class="geo-input-group">
+              <label for="commune">Commune *</label>
+              <select id="commune" disabled></select>
+              <input type="text" id="commune-manual" placeholder="Ou saisir manuellement..." style="display: none;">
+              <button type="button" id="toggle-commune" class="toggle-input-btn">✏️</button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="geo-input-group">
+              <label for="arrondissement">Arrondissement</label>
+              <select id="arrondissement" disabled></select>
+              <input type="text" id="arrondissement-manual" placeholder="Ou saisir manuellement..." style="display: none;">
+              <button type="button" id="toggle-arrondissement" class="toggle-input-btn">✏️</button>
+            </div>
+            <div class="geo-input-group">
+              <label for="village">Village</label>
+              <select id="village" disabled></select>
+              <input type="text" id="village-manual" placeholder="Ou saisir manuellement..." style="display: none;">
+              <button type="button" id="toggle-village" class="toggle-input-btn">✏️</button>
+            </div>
+          </div>
+          <div class="row">
+            <input id="start-time" type="time" placeholder="Heure début (optionnel)" />
+            <input id="end-time" type="time" placeholder="Heure fin (optionnel)" />
+          </div>
+          <div class="row">
+            <div class="form-group">
+              <label for="gps-precision">Précision GPS requise</label>
+              <select id="gps-precision">
+                <option value="high">Haute (≤ 100m)</option>
+                <option value="medium" selected>Moyenne (≤ 500m)</option>
+                <option value="low">Faible (≤ 1000m)</option>
+                <option value="any">Toute précision</option>
+              </select>
+              <small>Niveau de précision GPS accepté pour la présence</small>
+            </div>
+          </div>
+          
+          <!-- Affichage des heures de présence -->
+          <div class="work-hours-info">
+            <div style="display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 8px;">
+              <span style="font-size: 20px;">🕕</span>
+              <strong style="color: #1565c0; font-size: 16px;">Heures de présence sur le terrain</strong>
+            </div>
+            <div style="color: #424242; font-size: 18px; font-weight: 600; margin-bottom: 4px;">
+              06h30 - 20h30
+            </div>
+            <div id="work-hours-status" style="color: #666; font-size: 14px; font-style: italic;">
+              Chargement du statut...
+            </div>
+          </div>
+          
+          <button id="start-mission" class="btn-primary">
+            <span class="btn-icon">🚀</span>
+            Débuter la mission
+          </button>
+          <button id="end-mission" class="btn-secondary" disabled>
+            <span class="btn-icon">🏁</span>
+            Finir position
+          </button>
+        </div>
+        
+        <div class="card">
+          <h2>Notes liée à votre présence</h2>
+          <input id="note" placeholder="Décrivez votre observation (optionnel)" />
+          <input id="photo" type="file" accept="image/*" capture="environment" />
+          <button id="checkin-btn" disabled>Enregistrer la mission de la journée</button>
+          <div id="status"></div>
+        </div>
+        
+        <div class="card">
+          <h2>Historique (mission courante)</h2>
+          <ul id="checkins"></ul>
+        </div>
+        
+        <div class="card">
+          <h2>Historique des missions</h2>
+          <ul id="missions-history"></ul>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <div class="footer-container">
+            <div class="footer-brand">
+                <h3>CCR-B</h3>
+                <p>Plateforme professionnelle de suivi de présence et gestion des agents. Solution moderne, sécurisée et performante pour optimiser vos opérations.</p>
+            </div>
+            
+            <div class="footer-links">
+                <h4>Services</h4>
+                <ul>
+                    <li><a href="#presence-section">Pointage GPS</a></li>
+                    <li><a href="#">Planification</a></li>
+                    <li><a href="#">Rapports</a></li>
+                    <li><a href="#">Analytiques</a></li>
+                </ul>
+            </div>
+            
+            <div class="footer-links">
+                <h4>Support</h4>
+                <ul>
+                    <li><a href="#">Documentation</a></li>
+                    <li><a href="#">Tutoriels</a></li>
+                    <li><a href="#">FAQ</a></li>
+                    <li><a href="#">Contact</a></li>
+                </ul>
+            </div>
+            
+            <div class="footer-links">
+                <h4>Légal</h4>
+                <ul>
+                    <li><a href="#">Mentions légales</a></li>
+                    <li><a href="#">Politique de confidentialité</a></li>
+                    <li><a href="#">CGU</a></li>
+                    <li><a href="#">RGPD</a></li>
+                </ul>
+            </div>
+        </div>
+        
+        <div class="footer-bottom">
+            <p>&copy; 2024 CCR-B. Tous droits réservés. | Plateforme de gestion de présence professionnelle</p>
+        </div>
+    </footer>
+
+    <!-- Scripts -->
+    <script src="/geo-data.js"></script>
+    <script src="/capacitor-native.js"></script>
+    <script src="/mobile-gps-detector.js"></script>
+    <script src="/gps-enhanced.js"></script>
+    <script src="/offline-manager.js"></script>
+    <script src="/robust-offline-sync.js"></script>
+    <script src="/integration-sync-client.js"></script>
+    <script src="/sync-diagnostic-tool.js"></script>
+    <script src="/clear-cache.js"></script>
+    <script src="/navigation.js"></script>
+    <script src="/cascade-selectors.js"></script>
+    <script src="/app.js?v=5" type="module"></script>
+
+    <script>
+        // Script pour gérer la navbar moderne
+        (function() {
+            // Gestion du scroll pour la navbar
+            function handleScroll() {
+                const navbar = document.getElementById('main-navbar');
+                if (!navbar) return;
+
+                if (window.scrollY > 50) {
+                    navbar.classList.add('scrolled');
+                } else {
+                    navbar.classList.remove('scrolled');
+                }
+            }
+
+            // Gestion du menu mobile
+            function initMobileMenu() {
+                const mobileToggle = document.getElementById('mobile-toggle');
+                const navMenu = document.getElementById('nav-menu');
+
+                if (mobileToggle && navMenu) {
+                    mobileToggle.addEventListener('click', function() {
+                        this.classList.toggle('active');
+                        navMenu.classList.toggle('mobile-open');
+
+                        // Fermer le menu quand on clique en dehors
+                        if (navMenu.classList.contains('mobile-open')) {
+                            document.addEventListener('click', function closeMenu(e) {
+                                if (!navMenu.contains(e.target) && !mobileToggle.contains(e.target)) {
+                                    mobileToggle.classList.remove('active');
+                                    navMenu.classList.remove('mobile-open');
+                                    document.removeEventListener('click', closeMenu);
+                                }
+                            });
+                        }
+                    });
+
+                    // Fermer le menu mobile quand on clique sur un lien
+                    navMenu.addEventListener('click', function(e) {
+                        if (e.target.closest('.ultra-nav-link')) {
+                            mobileToggle.classList.remove('active');
+                            navMenu.classList.remove('mobile-open');
+                        }
+                    });
+                }
+            }
+
+            // Gestion des animations des liens
+            function initLinkAnimations() {
+                const navLinks = document.querySelectorAll('.ultra-nav-link');
+
+                navLinks.forEach(link => {
+                    link.addEventListener('mouseenter', function() {
+                        this.style.transform = 'translateY(-2px) scale(1.02)';
+                    });
+
+                    link.addEventListener('mouseleave', function() {
+                        if (!this.classList.contains('active')) {
+                            this.style.transform = 'translateY(0) scale(1)';
+                        }
+                    });
+                });
+            }
+
+            // Gestion des boutons de connexion/déconnexion
+            function initAuthButtons() {
+                const loginBtn = document.getElementById('login-btn');
+                const logoutBtn = document.getElementById('logout-btn');
+                const userInfo = document.getElementById('user-info');
+
+                // Vérifier l'état de connexion de manière plus robuste
+                const jwt = localStorage.getItem('jwt');
+                const isLoggedIn = jwt && jwt.length > 20;
+
+                console.log('🔐 État de connexion:', isLoggedIn ? 'Connecté' : 'Non connecté');
+
+                if (isLoggedIn) {
+                    // Utilisateur connecté - masquer le bouton connexion, afficher déconnexion et infos utilisateur
+                    if (loginBtn) loginBtn.style.display = 'none';
+                    if (logoutBtn) logoutBtn.style.display = 'flex';
+
+                    // Afficher les infos utilisateur si disponibles
+                    const userName = localStorage.getItem('userEmail') || localStorage.getItem('userName') || 'Utilisateur';
+                    const userRole = localStorage.getItem('userRole') || 'Agent';
+
+                    const userNameEl = document.getElementById('user-name');
+                    const userRoleEl = document.getElementById('user-role');
+
+                    if (userNameEl) {
+                        userNameEl.textContent = userName.split('@')[0];
+                    }
+                    if (userRoleEl) {
+                        userRoleEl.textContent = userRole;
+                    }
+                    if (userInfo) {
+                        userInfo.style.display = 'flex';
+                    }
+                } else {
+                    // Utilisateur non connecté - afficher le bouton connexion, masquer les autres
+                    if (loginBtn) loginBtn.style.display = 'flex';
+                    if (logoutBtn) logoutBtn.style.display = 'none';
+                    if (userInfo) userInfo.style.display = 'none';
+                }
+
+                // Gestionnaire de connexion
+                if (loginBtn) {
+                    loginBtn.addEventListener('click', function(e) {
+                        e.preventDefault();
+                        // Rediriger vers la section d'authentification
+                        window.location.href = '/index.html#auth-section';
+                        // Ou ouvrir un modal si disponible
+                        if (typeof showAuthModal === 'function') {
+                            showAuthModal();
+                        }
+                    });
+                }
+
+                // Gestionnaire de déconnexion
+                if (logoutBtn) {
+                    logoutBtn.addEventListener('click', function(e) {
+                        e.preventDefault();
+                        if (confirm('Êtes-vous sûr de vouloir vous déconnecter ?')) {
+                            // Nettoyer toutes les données de session
+                            localStorage.removeItem('jwt');
+                            localStorage.removeItem('userProfile');
+                            localStorage.removeItem('loginData');
+                            localStorage.removeItem('userEmail');
+                            localStorage.removeItem('userName');
+                            localStorage.removeItem('userRole');
+
+                            // Recharger la page pour mettre à jour l'interface
+                            location.reload();
+                        }
+                    });
+                }
+
+                console.log('✅ Boutons d\'authentification initialisés');
+            }
+
+            // Initialisation
+            function initModernNavbar() {
+                // Animation d'entrée
+                const navbar = document.getElementById('main-navbar');
+                if (navbar) {
+                    navbar.classList.add('navbar-enter');
+                }
+
+                // Événements
+                window.addEventListener('scroll', handleScroll);
+                initMobileMenu();
+                initLinkAnimations();
+                initAuthButtons(); // S'assurer que les boutons d'authentification sont initialisés
+
+                console.log('🧭 Navbar ultra-moderne initialisée avec succès');
+            }
+
+            // Attendre que le DOM soit chargé
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', initModernNavbar);
+            } else {
+                initModernNavbar();
+            }
+        })();
+
+        // Script pour préserver la navbar moderne et éviter le clignotement
+        (function() {
+            let navbarInitialized = false;
+
+            function initUltraNavbar() {
+                if (navbarInitialized) return;
+
+                const navbar = document.getElementById('main-navbar');
+                if (!navbar) {
+                    // Réessayer dans 100ms si la navbar n'est pas encore chargée
+                    setTimeout(initUltraNavbar, 100);
+                    return;
+                }
+
+                // Marquer comme initialisée pour éviter les réinitialisations multiples
+                navbarInitialized = true;
+
+                console.log('🧭 Navbar ultra-moderne préservée et initialisée');
+
+                // Surveiller les changements indésirables de la navbar
+                const observer = new MutationObserver(function(mutations) {
+                    mutations.forEach(function(mutation) {
+                        if (mutation.type === 'childList' && mutation.target === navbar) {
+                            // Si le contenu a changé et qu'on n'a pas explicitement demandé le changement
+                            if (!navbar.dataset.allowUpdate) {
+                                console.log('🔄 Tentative de modification de navbar détectée, restauration forcée...');
+                                // Ne pas restaurer automatiquement pour éviter les conflits
+                                // La navbar ultra-moderne est conçue pour être stable
+                            }
+                        }
+                    });
+                });
+
+                observer.observe(navbar, {
+                    childList: true,
+                    subtree: false,
+                    attributes: true,
+                    attributeFilter: ['class', 'id']
+                });
+            }
+
+            // Attendre que le DOM soit chargé
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', function() {
+                    setTimeout(initUltraNavbar, 200);
+                });
+            } else {
+                setTimeout(initUltraNavbar, 200);
+            }
+        })();
+    </script>
+
+    <script>
+        // Variables globales pour les données de l'agent
+        let currentUser = null;
+        let agentMetrics = null;
+
+        // Images défilantes automatiques simplifiées
+        let currentSlide = 0;
+        let slides = [];
+        let totalSlides = 0;
+
+        function initImageSlideshow() {
+            slides = document.querySelectorAll('.carousel-item');
+            totalSlides = slides.length;
+            console.log('🖼️ Initialisation slideshow avec', totalSlides, 'images');
+
+            if (totalSlides === 0) {
+                console.error('❌ Aucune image trouvée');
+                return;
+            }
+
+            // Masquer toutes les images sauf la première
+            slides.forEach((slide, index) => {
+                if (index === 0) {
+                    slide.classList.add('active');
+                } else {
+                    slide.classList.remove('active');
+                }
+            });
+
+            // Démarrage du slideshow automatique
+            if (window._slideshowInterval) clearInterval(window._slideshowInterval);
+            window._slideshowInterval = setInterval(nextImage, 4000);
+
+            console.log('✅ Slideshow démarré');
+        }
+
+        function nextImage() {
+            if (totalSlides === 0) return;
+
+            // Masquer l'image actuelle
+            slides[currentSlide].classList.remove('active');
+
+            // Passer à l'image suivante
+            currentSlide = (currentSlide + 1) % totalSlides;
+
+            // Afficher la nouvelle image
+            slides[currentSlide].classList.add('active');
+
+            console.log('📍 Image actuelle:', currentSlide + 1, '/', totalSlides);
+        }
+
+        // Fonction pour charger les statistiques depuis Supabase
+        async function loadRealTimeStats() {
+            try {
+                // Récupérer les statistiques depuis l'API
+                const response = await fetch('/api/stats/dashboard');
+                if (response.ok) {
+                    const stats = await response.json();
+                    
+                    // Mettre à jour les statistiques du hero
+                    document.getElementById('total-agents').textContent = stats.total_agents || '0';
+                    document.getElementById('daily-missions').textContent = stats.daily_missions || '0';
+                    document.getElementById('reliability-rate').textContent = stats.reliability_rate || '0';
+                    
+                    // Animer les compteurs
+                    animateCounter('total-agents', stats.total_agents || 0);
+                    animateCounter('daily-missions', stats.daily_missions || 0);
+                    animateCounter('reliability-rate', stats.reliability_rate || 0);
+                } else {
+                    // Valeurs par défaut si l'API n'est pas disponible
+                    const defaultStats = {
+                        total_agents: 1250,
+                        daily_missions: 450,
+                        reliability_rate: 98
+                    };
+                    
+                    document.getElementById('total-agents').textContent = defaultStats.total_agents;
+                    document.getElementById('daily-missions').textContent = defaultStats.daily_missions;
+                    document.getElementById('reliability-rate').textContent = defaultStats.reliability_rate;
+                    
+                    animateCounter('total-agents', defaultStats.total_agents);
+                    animateCounter('daily-missions', defaultStats.daily_missions);
+                    animateCounter('reliability-rate', defaultStats.reliability_rate);
+                }
+            } catch (error) {
+                console.error('Erreur chargement statistiques:', error);
+                
+                // Valeurs par défaut en cas d'erreur
+                const defaultStats = {
+                    total_agents: 1250,
+                    daily_missions: 450,
+                    reliability_rate: 98
+                };
+                
+                document.getElementById('total-agents').textContent = defaultStats.total_agents;
+                document.getElementById('daily-missions').textContent = defaultStats.daily_missions;
+                document.getElementById('reliability-rate').textContent = defaultStats.reliability_rate;
+                
+                animateCounter('total-agents', defaultStats.total_agents);
+                animateCounter('daily-missions', defaultStats.daily_missions);
+                animateCounter('reliability-rate', defaultStats.reliability_rate);
+            }
+        }
+
+        // Fonction pour animer les compteurs
+        function animateCounter(elementId, target) {
+            const element = document.getElementById(elementId);
+            const duration = 2000;
+            const step = target / (duration / 16);
+            let current = 0;
+
+            const timer = setInterval(() => {
+                current += step;
+                if (current >= target) {
+                    current = target;
+                    clearInterval(timer);
+                }
+                element.textContent = Math.floor(current);
+            }, 16);
+        }
+
+        // Fonctions pour charger les données géographiques - EXACTEMENT comme l'ancien
+        window.loadDepartements = function loadDepartements() {
+          const select = document.getElementById('departement');
+          if (!select) return;
+          
+          select.innerHTML = '<option value="">Sélectionner un département...</option>';
+          geoData.departements.forEach(dept => {
+            const option = document.createElement('option');
+            option.value = dept.id;
+            option.textContent = dept.name;
+            select.appendChild(option);
+          });
+          
+          select.disabled = false;
+          console.log('✅ Départements chargés:', geoData.departements.length);
+        };
+
+        window.loadCommunes = function loadCommunes(departementId) {
+          const communeSelect = document.getElementById('commune');
+          const arrondissementSelect = document.getElementById('arrondissement');
+          const villageSelect = document.getElementById('village');
+          
+          if (!communeSelect) return;
+          
+          communeSelect.innerHTML = '<option value="">Sélectionner une commune...</option>';
+          communeSelect.disabled = true;
+          arrondissementSelect.innerHTML = '<option value="">Sélectionner un arrondissement...</option>';
+          arrondissementSelect.disabled = true;
+          villageSelect.innerHTML = '<option value="">Sélectionner un village...</option>';
+          villageSelect.disabled = true;
+          
+          if (!departementId) return;
+          
+          const departement = geoData.departements.find(d => d.id == departementId);
+          if (!departement) return;
+          
+          const communes = geoData.communes[departementId] || [];
+          communes.forEach(commune => {
+            const option = document.createElement('option');
+            option.value = commune.id;
+            option.textContent = commune.name;
+            communeSelect.appendChild(option);
+          });
+          
+          communeSelect.disabled = false;
+          console.log('✅ Communes chargées pour', departement.name + ':', communes.length);
+        };
+
+        window.loadArrondissements = function loadArrondissements(communeId) {
+          const arrondissementSelect = document.getElementById('arrondissement');
+          const villageSelect = document.getElementById('village');
+          
+          if (!arrondissementSelect) return;
+          
+          arrondissementSelect.innerHTML = '<option value="">Sélectionner un arrondissement...</option>';
+          arrondissementSelect.disabled = true;
+          villageSelect.innerHTML = '<option value="">Sélectionner un village...</option>';
+          villageSelect.disabled = true;
+          
+          if (!communeId) return;
+          
+          const arrondissements = geoData.arrondissements[communeId] || [];
+          arrondissements.forEach(arrondissement => {
+            const option = document.createElement('option');
+            option.value = arrondissement.id;
+            option.textContent = arrondissement.name;
+            arrondissementSelect.appendChild(option);
+          });
+          
+          arrondissementSelect.disabled = false;
+          console.log('✅ Arrondissements chargés:', arrondissements.length);
+        };
+
+        window.loadVillages = function loadVillages(arrondissementId) {
+          const villageSelect = document.getElementById('village');
+          
+          if (!villageSelect) return;
+          
+          villageSelect.innerHTML = '<option value="">Sélectionner un village...</option>';
+          villageSelect.disabled = true;
+          
+          if (!arrondissementId) return;
+          
+          const villages = geoData.villages[arrondissementId] || [];
+          villages.forEach(village => {
+            const option = document.createElement('option');
+            option.value = village.id;
+            option.textContent = village.name;
+            villageSelect.appendChild(option);
+          });
+          
+          villageSelect.disabled = false;
+          console.log('✅ Villages chargés:', villages.length);
+        };
+
+        // Initialisation
+        document.addEventListener('DOMContentLoaded', function() {
+          console.log('🚀 Initialisation de la page index...');
+          initImageSlideshow();
+          loadRealTimeStats();
+          
+          // Ajouter la fonctionnalité mot de passe oublié
+          const forgotPasswordBtn = document.getElementById('forgot-password-btn');
+          if (forgotPasswordBtn) {
+            forgotPasswordBtn.addEventListener('click', function(e) {
+              e.preventDefault();
+              showForgotPasswordModal();
+            });
+          }
+          
+          // Initialiser les départements après un court délai pour s'assurer que geoData est chargé
+          setTimeout(() => {
+            if (window.loadDepartements) {
+              window.loadDepartements();
+            }
+          }, 100);
+
+          // Gestion du bouton "Vider le cache" dans la page d'accueil
+          const clearCacheHomeBtn = document.getElementById('clear-cache-home-btn');
+          if (clearCacheHomeBtn) {
+            clearCacheHomeBtn.addEventListener('click', function(e) {
+              e.preventDefault();
+              
+              // Fonction pour vider le cache depuis la page d'accueil
+              function clearHomeCache() {
+                try {
+                  // Confirmation de l'utilisateur
+                  if (!confirm('Êtes-vous sûr de vouloir vider le cache de l\'application ?\n\nCela supprimera :\n• Les données temporaires\n• Les fichiers mis en cache\n• Les préférences locales\n\nL\'application se rechargera automatiquement.')) {
+                    return;
+                  }
+
+                  console.log('🗑️ Début du vidage du cache depuis la page d\'accueil...');
+
+                  // Liste des clés à nettoyer (données utilisateur)
+                  const keysToRemove = [
+                    'userProfile',
+                    'loginData', 
+                    'userEmail',
+                    'userName',
+                    'userRole',
+                    'lastUserEmail',
+                    'profile_filter_email',
+                    'onboardingPrompted',
+                    'presence_update'
+                  ];
+
+                  // Supprimer les données utilisateur du localStorage
+                  keysToRemove.forEach(key => {
+                    try {
+                      localStorage.removeItem(key);
+                      console.log(`✅ Supprimé: ${key}`);
+                    } catch (e) {
+                      console.warn(`⚠️ Impossible de supprimer ${key}:`, e.message);
+                    }
+                  });
+
+                  // Supprimer également les données liées aux tokens JWT
+                  try {
+                    const allKeys = Object.keys(localStorage);
+                    allKeys.forEach(key => {
+                      if (key.includes('jwt') || key.includes('token') || key.includes('auth')) {
+                        localStorage.removeItem(key);
+                        console.log(`✅ Supprimé: ${key}`);
+                      }
+                    });
+                  } catch (e) {
+                    console.warn('Erreur lors du nettoyage des tokens:', e.message);
+                  }
+
+                  // Utiliser les fonctions du script clear-cache.js si disponible
+                  try {
+                    if (typeof clearAll === 'function') {
+                      clearAll();
+                    } else {
+                      // Fallback si clearAll n'est pas disponible
+                      if ('caches' in window) {
+                        caches.keys().then(names => {
+                          names.forEach(name => {
+                            caches.delete(name);
+                            console.log(`✅ Cache supprimé: ${name}`);
+                          });
+                        });
+                      }
+                      sessionStorage.clear();
+                      console.log('✅ SessionStorage nettoyé');
+                    }
+                  } catch (e) {
+                    console.warn('Erreur lors du nettoyage du cache système:', e.message);
+                  }
+
+                  console.log('✅ Cache vidé avec succès depuis la page d\'accueil');
+
+                  // Notification de succès
+                  alert('Cache vidé avec succès !\n\nL\'application va se recharger...');
+
+                  // Recharger la page après un court délai
+                  setTimeout(() => {
+                    window.location.reload();
+                  }, 500);
+
+                } catch (error) {
+                  console.error('❌ Erreur lors du vidage du cache depuis la page d\'accueil:', error);
+                  alert('Erreur lors du vidage du cache: ' + error.message);
+                }
+              }
+
+              clearHomeCache();
+            });
+          }
+
+          // Gestion du bouton "Vider le cache" dans la section app (utilisateurs connectés)
+          const clearCacheAppBtn = document.getElementById('clear-cache-app-btn');
+          if (clearCacheAppBtn) {
+            clearCacheAppBtn.addEventListener('click', function(e) {
+              e.preventDefault();
+              
+              // Utiliser la fonction clearAppCache définie dans app.js
+              if (typeof clearAppCache === 'function') {
+                clearAppCache();
+              } else {
+                // Fallback si la fonction n'est pas disponible
+                alert('Fonction de vidage du cache non disponible. Rechargez la page.');
+              }
+            });
+          }
+
+          // Gestion du bouton de connexion dans la carte d'informations
+          const loginActionBtn = document.querySelector('[data-action="login"]');
+          if (loginActionBtn) {
+            loginActionBtn.addEventListener('click', function(e) {
+              e.preventDefault();
+              // Rediriger vers la section d'authentification
+              window.location.href = '/index.html#auth-section';
+            });
+          }
+        });
+
+        // Script de sécurité pour s'assurer que les boutons d'authentification sont toujours visibles
+        (function() {
+            function ensureAuthButtonsVisible() {
+                // Attendre un peu pour laisser les autres scripts s'exécuter
+                setTimeout(() => {
+                    const loginBtn = document.getElementById('login-btn');
+                    const logoutBtn = document.getElementById('logout-btn');
+                    const userInfo = document.getElementById('user-info');
+
+                    if (!loginBtn || !logoutBtn) {
+                        console.warn('⚠️ Boutons d\'authentification manquants, tentative de réparation...');
+                        return;
+                    }
+
+                    // Vérifier l'état de connexion
+                    const jwt = localStorage.getItem('jwt');
+                    const isLoggedIn = jwt && jwt.length > 20;
+
+                    console.log('🔒 Vérification finale des boutons d\'authentification:', isLoggedIn ? 'Connecté' : 'Non connecté');
+
+                    if (isLoggedIn) {
+                        // S'assurer que l'utilisateur connecté voit les bons boutons
+                        loginBtn.style.display = 'none';
+                        logoutBtn.style.display = 'flex';
+                        if (userInfo) userInfo.style.display = 'flex';
+                    } else {
+                        // S'assurer que l'utilisateur non connecté voit les bons boutons
+                        loginBtn.style.display = 'flex';
+                        logoutBtn.style.display = 'none';
+                        if (userInfo) userInfo.style.display = 'none';
+                    }
+
+                    console.log('✅ Boutons d\'authentification vérifiés et corrigés si nécessaire');
+                }, 500); // Attendre 500ms pour laisser les autres scripts finir
+            }
+
+            // Exécuter après le chargement du DOM
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', ensureAuthButtonsVisible);
+            } else {
+                ensureAuthButtonsVisible();
+            }
+
+            // Vérifier aussi après le chargement complet de la page
+            window.addEventListener('load', ensureAuthButtonsVisible);
+        })();
+
+        // ===== FONCTIONNALITÉ MOT DE PASSE OUBLIÉ =====
+        
+        // Fonction pour afficher la modal de mot de passe oublié
+        function showForgotPasswordModal() {
+            const email = document.getElementById('email').value;
+            const modalHtml = `
+                <div id="forgot-password-modal" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 10000;">
+                    <div style="background: white; padding: 30px; border-radius: 10px; max-width: 400px; width: 90%; text-align: center;">
+                        <h3 style="margin-bottom: 20px; color: #333;">Réinitialisation du mot de passe</h3>
+                        <p style="margin-bottom: 20px; color: #666;">Entrez votre adresse email pour recevoir un code de réinitialisation.</p>
+                        <input type="email" id="reset-email" placeholder="Votre email" value="${email}" style="width: 100%; padding: 10px; margin-bottom: 15px; border: 1px solid #ddd; border-radius: 5px; box-sizing: border-box;" required>
+                        <div style="display: flex; gap: 10px; justify-content: center;">
+                            <button onclick="sendResetCode()" style="background: #007bff; color: white; padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer;">Envoyer le code</button>
+                            <button onclick="closeForgotPasswordModal()" style="background: #6c757d; color: white; padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer;">Annuler</button>
+                        </div>
+                        <div id="reset-message" style="margin-top: 15px; font-size: 14px;"></div>
+                    </div>
+                </div>
+            `;
+            document.body.insertAdjacentHTML('beforeend', modalHtml);
+        }
+
+        // Fonction pour fermer la modal
+        function closeForgotPasswordModal() {
+            const modal = document.getElementById('forgot-password-modal');
+            if (modal) {
+                modal.remove();
+            }
+        }
+
+        // Fonction pour envoyer le code de réinitialisation
+        async function sendResetCode() {
+            const email = document.getElementById('reset-email').value;
+            const messageDiv = document.getElementById('reset-message');
+            
+            console.log('🔄 Envoi du code de récupération pour:', email);
+            
+            if (!email) {
+                messageDiv.innerHTML = '<span style="color: red;">Veuillez entrer votre email.</span>';
+                return;
+            }
+
+            try {
+                messageDiv.innerHTML = '<span style="color: blue;">Envoi du code en cours...</span>';
+                console.log('📤 Envoi de la requête à /api/forgot-password');
+                
+                const response = await fetch('/api/forgot-password', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ email })
+                });
+
+                console.log('📨 Réponse reçue:', response.status);
+                const data = await response.json();
+                console.log('📊 Données reçues:', data);
+
+                if (data.success) {
+                    console.log('✅ Succès de l\'envoi du code');
+                    messageDiv.innerHTML = '<span style="color: green;">Code envoyé ! Vérifiez votre email.</span>';
+                    // Afficher le champ pour entrer le code
+                    setTimeout(() => {
+                        console.log('⏰ Affichage du formulaire de code');
+                        showResetCodeForm(email);
+                    }, 2000);
+                } else {
+                    console.error('❌ Échec de l\'envoi du code:', data.message);
+                    messageDiv.innerHTML = `<span style="color: red;">${data.message}</span>`;
+                }
+            } catch (error) {
+                console.error('❌ Erreur lors de l\'envoi du code:', error);
+                messageDiv.innerHTML = '<span style="color: red;">Erreur de connexion. Veuillez réessayer.</span>';
+            }
+        }
+
+        // Fonction pour afficher le formulaire de saisie du code
+        function showResetCodeForm(email) {
+            console.log('🔍 Affichage du formulaire de code pour:', email);
+            
+            // Vérifier si le modal existe, sinon le créer
+            let modal = document.getElementById('forgot-password-modal');
+            if (!modal) {
+                console.log('⚠️ Modal non trouvé, création d\'un nouveau modal');
+                const modalHtml = `
+                    <div id="forgot-password-modal" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 10000;">
+                    </div>
+                `;
+                document.body.insertAdjacentHTML('beforeend', modalHtml);
+                modal = document.getElementById('forgot-password-modal');
+            }
+            
+            console.log('📋 Modal trouvé/créé:', modal);
+            
+            if (modal) {
+                console.log('✅ Mise à jour du modal avec le formulaire de code');
+                const modalContent = `
+                    <div style="background: white; padding: 30px; border-radius: 10px; max-width: 400px; width: 90%; text-align: center;">
+                        <h3 style="margin-bottom: 20px; color: #333;">Réinitialisation du mot de passe</h3>
+                        <p style="margin-bottom: 15px; color: #666;">Un code a été envoyé à ${email}</p>
+                        <p style="margin-bottom: 20px; color: #007bff; font-size: 14px;">Vérifiez votre email et entrez le code ci-dessous</p>
+                        <input type="text" id="reset-code" placeholder="Code de réinitialisation" style="width: 100%; padding: 10px; margin-bottom: 10px; border: 1px solid #ddd; border-radius: 5px; box-sizing: border-box;" required>
+                        <input type="password" id="new-password" placeholder="Nouveau mot de passe" style="width: 100%; padding: 10px; margin-bottom: 10px; border: 1px solid #ddd; border-radius: 5px; box-sizing: border-box;" required>
+                        <input type="password" id="confirm-new-password" placeholder="Confirmer le mot de passe" style="width: 100%; padding: 10px; margin-bottom: 15px; border: 1px solid #ddd; border-radius: 5px; box-sizing: border-box;" required>
+                        <div style="display: flex; gap: 10px; justify-content: center;">
+                            <button onclick="resetPassword('${email}')" style="background: #28a745; color: white; padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer;">Réinitialiser</button>
+                            <button onclick="closeForgotPasswordModal()" style="background: #6c757d; color: white; padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer;">Annuler</button>
+                        </div>
+                        <div id="reset-final-message" style="margin-top: 15px; font-size: 14px;"></div>
+                    </div>
+                `;
+                console.log('📝 Contenu du modal qui sera inséré:', modalContent);
+                modal.innerHTML = modalContent;
+                console.log('✅ Formulaire de code affiché avec succès');
+                
+                // Focus sur le champ du code
+                setTimeout(() => {
+                    const codeInput = document.getElementById('reset-code');
+                    if (codeInput) {
+                        codeInput.focus();
+                    }
+                }, 100);
+            } else {
+                console.error('❌ Impossible de créer ou trouver le modal forgot-password-modal!');
+            }
+        }
+
+        // Fonction pour réinitialiser le mot de passe
+        async function resetPassword(email) {
+            console.log('🔄 Début de la réinitialisation pour:', email);
+            
+            const codeInput = document.getElementById('reset-code');
+            const newPasswordInput = document.getElementById('new-password');
+            const confirmPasswordInput = document.getElementById('confirm-new-password');
+            const messageDiv = document.getElementById('reset-final-message');
+            
+            console.log('📋 Éléments trouvés:', {
+                codeInput,
+                newPasswordInput,
+                confirmPasswordInput,
+                messageDiv
+            });
+            
+            const code = codeInput ? codeInput.value : null;
+            const newPassword = newPasswordInput ? newPasswordInput.value : null;
+            const confirmPassword = confirmPasswordInput ? confirmPasswordInput.value : null;
+            
+            console.log('📝 Valeurs récupérées:', {
+                code: `"${code}"`,
+                newPassword: `"${newPassword}"`,
+                confirmPassword: `"${confirmPassword}"`
+            });
+
+            if (!codeInput || !newPasswordInput || !confirmPasswordInput) {
+                if (messageDiv) {
+                    messageDiv.innerHTML = '<span style="color: red;">Erreur: Champs du formulaire non trouvés.</span>';
+                }
+                return;
+            }
+
+            if (!code || !newPassword || !confirmPassword) {
+                messageDiv.innerHTML = '<span style="color: red;">Veuillez remplir tous les champs.</span>';
+                return;
+            }
+
+            if (newPassword !== confirmPassword) {
+                messageDiv.innerHTML = '<span style="color: red;">Les mots de passe ne correspondent pas.</span>';
+                return;
+            }
+
+            if (newPassword.length < 6) {
+                messageDiv.innerHTML = '<span style="color: red;">Le mot de passe doit contenir au moins 6 caractères.</span>';
+                return;
+            }
+
+            try {
+                messageDiv.innerHTML = '<span style="color: blue;">Réinitialisation en cours...</span>';
+                console.log('📤 Envoi de la requête de réinitialisation');
+
+                const response = await fetch('/api/reset-password', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ email, code, password: newPassword })
+                });
+
+                console.log('📨 Réponse reçue:', response.status);
+                const data = await response.json();
+                console.log('📊 Données reçues:', data);
+
+                if (data.success) {
+                    messageDiv.innerHTML = '<span style="color: green;">Mot de passe réinitialisé avec succès !</span>';
+                    setTimeout(() => {
+                        closeForgotPasswordModal();
+                        // Remplir le formulaire de connexion avec l'email
+                        document.getElementById('email').value = email;
+                        document.getElementById('password').value = '';
+                        document.getElementById('password').focus();
+                    }, 2000);
+                } else {
+                    messageDiv.innerHTML = `<span style="color: red;">${data.message}</span>`;
+                }
+            } catch (error) {
+                console.error('❌ Erreur lors de la réinitialisation:', error);
+                messageDiv.innerHTML = '<span style="color: red;">Erreur de connexion. Veuillez réessayer.</span>';
+            }
+        }
+    </script>
 </body>
 </html>
