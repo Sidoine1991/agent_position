@@ -251,7 +251,7 @@ document.addEventListener('DOMContentLoaded', function() {
     updatePlanningTitle(); // Initialiser le titre au chargement
 });
 
-function loadProjects() {
+async function loadProjects() {
     try {
         console.log('🔄 loadProjects() appelée, projectsLoaded:', projectsLoaded);
         
@@ -271,32 +271,43 @@ function loadProjects() {
             console.log('🧹 Select vidé en prévention des doublons');
         }
         
-        const response = await fetch('/api/users', {
+        // Utiliser le nouvel endpoint simplifié pour les projets
+        const response = await fetch('/api/projects/list', {
             headers: {
                 'Authorization': `Bearer ${getAuthToken()}`
             }
         });
         
         if (response.ok) {
-            const data = await response.json();
-            const users = data.data || data;
+            const result = await response.json();
+            const projects = result.data || [];
             
-            console.log('📊 Utilisateurs chargés:', users.length);
-            console.log('📋 Détails des utilisateurs:', users.slice(0, 3)); // Afficher les 3 premiers
+            console.log('📊 Projets chargés depuis API:', projects.length);
+            console.log('📋 Liste brute des projets:', projects);
             
-            // Extraire les projets uniques et les trier avec dédoublonnage agressif
-            const allProjects = users.map(user => user.project_name).filter(p => p && p.trim());
-            console.log('📋 Tous les projets avant dédoublonnage:', allProjects);
-            console.log('📋 Nombre total de projets bruts:', allProjects.length);
+            // Dédoublonnage côté frontend pour double sécurité
+            const uniqueProjects = [];
+            const seenProjects = new Set();
             
-            // Triple dédoublonnage pour garantir l'unicité
-            let uniqueProjects = [...new Set(allProjects)];
-            uniqueProjects = uniqueProjects.filter(p => p && p.trim());
-            uniqueProjects = [...new Set(uniqueProjects)]; // Encore une fois pour être sûr
-            uniqueProjects.sort(); // Trier alphabétiquement
+            projects.forEach(project => {
+                if (project && project.trim()) {
+                    const cleanProject = project.trim();
+                    const normalizedProject = cleanProject.toLowerCase();
+                    
+                    if (!seenProjects.has(normalizedProject)) {
+                        seenProjects.add(normalizedProject);
+                        uniqueProjects.push(cleanProject);
+                        console.log(`➕ Projet unique ajouté: "${cleanProject}"`);
+                    } else {
+                        console.log(`⚠️ Projet dupliqué ignoré: "${cleanProject}"`);
+                    }
+                }
+            });
             
-            console.log('✅ Projets uniques après triple dédoublonnage:', uniqueProjects);
-            console.log('📊 Nombre final de projets uniques:', uniqueProjects.length);
+            // Trier alphabétiquement
+            uniqueProjects.sort((a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base' }));
+            
+            console.log(`✅ ${uniqueProjects.length} projets uniques finaux:`, uniqueProjects);
             
             // Vider à nouveau le select pour être certain
             projectSelect.innerHTML = '';
@@ -307,64 +318,28 @@ function loadProjects() {
             defaultOption.textContent = 'Tous les projets';
             projectSelect.appendChild(defaultOption);
             
-            // Ajouter les projets uniques avec double vérification
-            const addedProjects = new Set();
-            const addedValues = new Set();
-            
+            // Ajouter les projets uniques
             uniqueProjects.forEach(project => {
-                const cleanProject = project.trim();
-                const projectKey = cleanProject.toLowerCase();
-                
-                if (!addedProjects.has(projectKey) && !addedValues.has(cleanProject)) {
-                    const option = document.createElement('option');
-                    option.value = cleanProject;
-                    option.textContent = cleanProject;
-                    projectSelect.appendChild(option);
-                    addedProjects.add(projectKey);
-                    addedValues.add(cleanProject);
-                    console.log(`➕ Ajout du projet: "${cleanProject}"`);
-                } else {
-                    console.log(`⚠️ Projet en double ignoré: "${cleanProject}" (key: ${projectKey})`);
-                }
+                const option = document.createElement('option');
+                option.value = project;
+                option.textContent = project;
+                projectSelect.appendChild(option);
             });
             
-            // Vérification finale des doublons dans le DOM
-            const finalOptions = Array.from(projectSelect.options);
-            const finalValues = finalOptions.map(o => o.value);
-            const finalDuplicates = finalValues.filter((v, i) => finalValues.indexOf(v) !== i);
+            console.log(`✅ ${uniqueProjects.length} projets ajoutés au select avec succès`);
             
-            if (finalDuplicates.length > 0) {
-                console.warn('⚠️ DOUBLONS DÉTECTÉS APRÈS AJOUT:', finalDuplicates);
-                // Nettoyage forcé du DOM
-                const uniqueFinalOptions = [];
-                const seenValues = new Set();
-                
-                finalOptions.forEach(option => {
-                    if (!seenValues.has(option.value)) {
-                        uniqueFinalOptions.push(option);
-                        seenValues.add(option.value);
-                    }
-                });
-                
-                projectSelect.innerHTML = '';
-                uniqueFinalOptions.forEach(option => projectSelect.appendChild(option));
-                console.log('🧹 Nettoyage forcé du DOM effectué');
-            } else {
-                console.log('✅ Aucun doublon détecté dans le DOM final');
-            }
-            
-            console.log(`✅ ${addedProjects.size} projets chargés et dédoublonnés avec succès`);
         } else {
-            // En cas d'erreur, réinitialiser le flag pour permettre un nouvel essai
-            projectsLoaded = false;
-            if (projectSelect) {
-                projectSelect.innerHTML = '<option value="">Erreur de chargement</option>';
-            }
+            console.error('❌ Erreur chargement projets:', response.status);
+            projectSelect.innerHTML = '<option value="">Erreur de chargement</option>';
         }
+        
     } catch (error) {
-        console.error('❌ Erreur chargement projets:', error);
-        // Réinitialiser le flag en cas d'erreur
-        projectsLoaded = false;
+        console.error('❌ Erreur dans loadProjects():', error);
+        const projectSelect = document.getElementById('projectFilter');
+        if (projectSelect) {
+            projectSelect.innerHTML = '<option value="">Erreur de chargement</option>';
+        }
+        projectsLoaded = false; // Permettre de réessayer
     }
 }
 

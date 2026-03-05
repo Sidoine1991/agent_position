@@ -737,6 +737,77 @@ app.post('/api/presence/mark-absent', authenticateToken, async (req, res) => {
 });
 
 // Endpoint pour récupérer la liste des utilisateurs (pour planification consolidée)
+// Endpoint pour récupérer les projets disponibles pour le planning consolidé
+app.get('/api/projects/list', authenticateToken, async (req, res) => {
+  try {
+    console.log('📋 /api/projects/list called');
+    
+    // Récupérer tous les utilisateurs avec leurs projets
+    const { data: users, error } = await supabaseClient
+      .from('users')
+      .select('project_name')
+      .not('project_name', 'is', null)
+      .not('project_name', 'eq', '');
+    
+    if (error) {
+      console.error('❌ Erreur récupération projets:', error);
+      return res.status(500).json({ 
+        success: false, 
+        error: 'Erreur base de données',
+        details: error.message 
+      });
+    }
+    
+    console.log(`📊 ${users.length} utilisateurs récupérés pour analyse des projets`);
+    
+    // Extraire et nettoyer les projets
+    const allProjects = users.map(u => {
+      if (!u.project_name) return null;
+      return u.project_name.toString().trim();
+    }).filter(p => p && p.length > 0);
+    
+    console.log('📋 Projets bruts:', allProjects);
+    
+    // Dédoublonnage agressif avec nettoyage
+    const cleanProjects = [];
+    const seenProjects = new Set();
+    
+    allProjects.forEach(project => {
+      const normalizedProject = project.toLowerCase().trim();
+      const cleanProject = project.trim();
+      
+      // Nettoyage supplémentaire : espaces multiples, majuscules/minuscules
+      const finalProject = cleanProject.replace(/\s+/g, ' ');
+      
+      if (!seenProjects.has(normalizedProject) && finalProject.length > 0) {
+        seenProjects.add(normalizedProject);
+        cleanProjects.push(finalProject);
+        console.log(`➕ Projet ajouté: "${finalProject}"`);
+      } else {
+        console.log(`⚠️ Projet en double ignoré: "${finalProject}"`);
+      }
+    });
+    
+    // Tri alphabétique final
+    cleanProjects.sort((a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base' }));
+    
+    console.log(`✅ ${cleanProjects.length} projets uniques finaux:`, cleanProjects);
+    
+    res.json({ 
+      success: true, 
+      data: cleanProjects,
+      count: cleanProjects.length
+    });
+    
+  } catch (error) {
+    console.error('❌ Erreur /api/projects/list:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: error.message 
+    });
+  }
+});
+
 app.get('/api/users', authenticateToken, authenticateSupervisorOrAdmin, async (req, res) => {
   try {
     const { project, start_date, end_date, role } = req.query;
