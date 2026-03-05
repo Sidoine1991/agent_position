@@ -1910,13 +1910,16 @@ function createGanttHeader(startDate, endDate) {
         current.setDate(current.getDate() + 1);
     }
     
+    // Calculer la largeur minimale pour chaque colonne de jour
+    const dayWidth = Math.max(60, Math.floor(1200 / days.length)); // Minimum 60px, maximum basé sur 1200px total
+    
     return `
-        <div class="row">
-            <div class="col-3"><strong>Agent</strong></div>
-            <div class="col-9">
-                <div class="row">
+        <div class="row g-0">
+            <div class="col-2" style="min-width: 200px; max-width: 250px;"><strong>Agent</strong></div>
+            <div class="col-10" style="min-width: ${dayWidth * days.length}px; overflow-x: auto;">
+                <div class="row g-0" style="width: ${dayWidth * days.length}px;">
                     ${days.map(day => `
-                        <div class="col" style="min-width: 80px; text-align: center; border: 1px solid #dee2e6;">
+                        <div class="col" style="min-width: ${dayWidth}px; max-width: ${dayWidth}px; text-align: center; border: 1px solid #dee2e6; background-color: #f8f9fa; font-weight: bold; padding: 4px;">
                             <small>${day.getDate()}/${day.getMonth() + 1}</small>
                         </div>
                     `).join('')}
@@ -1930,12 +1933,19 @@ function createGanttRow(agentData, startDate, endDate, agentIndex) {
     const agent = agentData.agent;
     const planifications = agentData.planifications;
     
-    // Créer les cellules pour chaque jour
+    // Calculer le nombre de jours et la largeur
     const days = [];
     const current = new Date(startDate);
-    
     while (current <= endDate) {
-        const currentStr = current.toISOString().split('T')[0];
+        days.push(new Date(current));
+        current.setDate(current.getDate() + 1);
+    }
+    
+    const dayWidth = Math.max(60, Math.floor(1200 / days.length));
+    
+    // Créer les cellules pour chaque jour
+    const dayCells = days.map(day => {
+        const currentStr = day.toISOString().split('T')[0];
         const dayPlanifications = planifications.filter(p => p.date === currentStr);
         
         let dayContent = '';
@@ -1948,41 +1958,37 @@ function createGanttRow(agentData, startDate, endDate, agentIndex) {
                 return `
                     <div class="gantt-task agent-${(agentIndex % 5) + 1}" 
                          title="${displayText}"
-                         style="font-size: 10px; padding: 2px; margin: 1px 0; border-radius: 3px; cursor: pointer;">
-                        <strong>${activityName.length > 12 ? activityName.substring(0, 12) + '...' : activityName}</strong>
-                        ${note ? `<br><small>${note.length > 15 ? note.substring(0, 15) + '...' : note}</small>` : ''}
+                         style="font-size: 9px; padding: 2px; margin: 1px 0; border-radius: 3px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        <strong>${activityName.length > 8 ? activityName.substring(0, 8) + '...' : activityName}</strong>
+                        ${note ? `<br><small style="font-size: 8px;">${note.length > 10 ? note.substring(0, 10) + '...' : note}</small>` : ''}
                     </div>
                 `;
             }).join('');
         }
         
-        days.push(`
-            <div class="col" style="min-width: 80px; border: 1px solid #dee2e6; min-height: 60px; padding: 2px;">
+        return `
+            <div class="col" style="min-width: ${dayWidth}px; max-width: ${dayWidth}px; border: 1px solid #dee2e6; min-height: 50px; padding: 2px; vertical-align: top;">
                 ${dayContent}
             </div>
-        `);
-        
-        current.setDate(current.getDate() + 1);
-    }
+        `;
+    }).join('');
     
     return `
-        <div class="gantt-row">
-            <div class="col-3">
+        <div class="row g-0 border-bottom">
+            <div class="col-2" style="min-width: 200px; max-width: 250px; padding: 8px; border: 1px solid #dee2e6;">
                 <div class="agent-gantt-header">
-                    <strong>${agent.name || agent.email}</strong>
-                    <span class="badge bg-secondary ms-1">${agent.project_name || 'N/A'}</span>
+                    <strong style="font-size: 11px;">${agent.name || agent.email}</strong>
+                    <span class="badge bg-secondary ms-1" style="font-size: 9px;">${agent.project_name || 'N/A'}</span>
                 </div>
-                <div class="agent-gantt-location">
+                <div class="agent-gantt-location" style="font-size: 10px;">
                     <i class="fas fa-map-marker-alt text-danger"></i>
                     <strong>${agent.commune_name || agent.commune || 'N/A'}</strong>
-                    ${agent.arrondissement_name ? `<small class="text-muted"> (${agent.arrondissement_name}</small>` : ''}
-                    ${agent.village_name ? `<small class="text-muted">, ${agent.village_name})</small>` : agent.arrondissement_name ? ')' : ''}
-                    <small class="text-muted"> ${agent.department_name || agent.departement || 'N/A'}</small>
+                    <small class="text-muted"> (${agent.department_name || agent.departement || 'N/A'})</small>
                 </div>
             </div>
-            <div class="col-9">
-                <div class="row">
-                    ${days.join('')}
+            <div class="col-10" style="overflow-x: auto; min-width: ${dayWidth * days.length}px;">
+                <div class="row g-0" style="width: ${dayWidth * days.length}px;">
+                    ${dayCells}
                 </div>
             </div>
         </div>

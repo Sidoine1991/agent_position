@@ -73,10 +73,27 @@
             box-shadow: 0 4px 6px rgba(0,0,0,0.1);
             padding: 1.5rem;
             margin-bottom: 2rem;
+            overflow-x: auto;
         }
         .gantt-chart {
             overflow-x: auto;
             min-height: 400px;
+            min-width: 100%;
+        }
+        .gantt-header {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 8px 8px 0 0;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+        .gantt-row {
+            border-bottom: 1px solid #e9ecef;
+            min-height: 60px;
+        }
+        .gantt-row:hover {
+            background-color: #f8f9fa;
         }
         .export-buttons {
             position: sticky;
@@ -118,35 +135,6 @@
             padding: 1.5rem;
             margin-bottom: 2rem;
         }
-        .gantt-header {
-            background: #f8f9fa;
-            border: 1px solid #dee2e6;
-            border-radius: 8px;
-            padding: 1rem;
-            margin-bottom: 1rem;
-            font-weight: 600;
-        }
-        .gantt-row {
-            border: 1px solid #e9ecef;
-            border-radius: 8px;
-            margin-bottom: 0.5rem;
-            padding: 0.75rem;
-            background: white;
-        }
-        .gantt-task {
-            background: #4caf50;
-            color: white;
-            padding: 0.25rem 0.5rem;
-            border-radius: 4px;
-            font-size: 0.8rem;
-            margin: 0.25rem;
-            display: inline-block;
-        }
-        .gantt-task.agent-1 { background: #4caf50; }
-        .gantt-task.agent-2 { background: #2196f3; }
-        .gantt-task.agent-3 { background: #ff9800; }
-        .gantt-task.agent-4 { background: #9c27b0; }
-        .gantt-task.agent-5 { background: #f44336; }
         
         /* Styles pour la navbar */
         .navbar {
