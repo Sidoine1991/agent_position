@@ -788,65 +788,58 @@
         throw new Error('Erreur d\'authentification');
       }
 
-      // Essayer d'abord l'endpoint dédié aux projets
-      console.log('Tentative de chargement depuis /api/users/projects...');
-      let response;
-      
-      try {
-        response = await fetch(`${API_BASE}/users/projects`, {
-          headers,
-          credentials: 'include',
-          method: 'GET'
-        });
-      } catch (networkError) {
-        console.warn('Erreur réseau lors de l\'accès à /api/users/projects:', networkError);
-        response = { ok: false, status: 0 };
-      }
+      // Utiliser directement l'endpoint /api/users avec jointures administratives
+      console.log('Chargement des projets depuis /api/users...');
+      const response = await fetch(`${API_BASE}/users`, {
+        headers,
+        credentials: 'include',
+        method: 'GET'
+      });
 
       if (response.ok) {
-        try {
-          const data = await response.json();
-          console.log('Réponse brute de /api/users/projects:', data);
-          
-          // Gérer différents formats de réponse
-          const projects = Array.isArray(data) ? data : 
-                          (data && Array.isArray(data.projects) ? data.projects : []);
-          
-          if (projects.length > 0) {
-            state.projectList = projects
-              .filter(project => project && String(project).trim() !== '')
-              .map(p => String(p).trim())
-              .sort();
-            state.projects = [...state.projectList];
-            console.log(`${state.projectList.length} projets chargés depuis l'endpoint dédié`);
-          } else {
-            console.warn('Aucun projet trouvé dans la réponse, tentative de fallback...');
-            throw new Error('Aucun projet dans la réponse');
-          }
-        } catch (parseError) {
-          console.warn('Erreur lors du traitement de la réponse des projets:', parseError);
-          throw parseError;
-        }
+        const data = await response.json();
+        const users = data.data || data;
+        console.log(`${users.length} utilisateurs chargés pour extraction des projets`);
+        
+        // Extraire les projets uniques avec dédoublonnage robuste
+        const allProjects = users
+          .map(user => user.project_name)
+          .filter(project => project && String(project).trim() !== '');
+        
+        console.log('Projets bruts extraits:', allProjects);
+        
+        // Triple dédoublonnage pour garantir l'unicité
+        let uniqueProjects = [...new Set(allProjects)];
+        uniqueProjects = uniqueProjects.filter(p => p && p.trim());
+        uniqueProjects = [...new Set(uniqueProjects)]; // Encore une fois pour être sûr
+        uniqueProjects.sort(); // Trier alphabétiquement
+        
+        console.log(`${uniqueProjects.length} projets uniques après dédoublonnage:`, uniqueProjects);
+        
+        state.projectList = uniqueProjects;
+        state.projects = [...state.projectList];
+        
       } else {
-        console.warn(`Erreur ${response.status} sur /api/users/projects, fallback vers /api/users`);
+        console.error(`Erreur HTTP ${response.status} lors du chargement des utilisateurs`);
         throw new Error(`Erreur HTTP ${response.status}`);
       }
-    } catch (primaryError) {
-      console.warn('Fallback: tentative de chargement via la liste des utilisateurs...', primaryError);
+    } catch (error) {
+      console.error('Erreur lors du chargement des projets:', error);
       
+      // En cas d'erreur, essayer de récupérer au moins les projets de base
       try {
+        console.log('Tentative de récupération des projets de base...');
         const headers = await authHeaders();
-        const usersResponse = await fetch(`${API_BASE}/users`, {
+        const fallbackResponse = await fetch(`${API_BASE}/users?role=agent`, {
           headers,
           credentials: 'include',
           method: 'GET'
         });
 
-        if (usersResponse.ok) {
-          const users = await usersResponse.json();
-          console.log(`${users.length} utilisateurs chargés pour extraction des projets`);
+        if (fallbackResponse.ok) {
+          const data = await fallbackResponse.json();
+          const users = data.data || data;
           
-          // Extraire les projets uniques
           const projects = [];
           users.forEach(user => {
             if (user && user.project_name && String(user.project_name).trim() !== '') {
@@ -858,19 +851,16 @@
           state.projectList = [...new Set(projects)].sort();
           state.projects = [...state.projectList];
           
-          console.log(`${state.projectList.length} projets extraits des utilisateurs`);
+          console.log(`${state.projectList.length} projets extraits des agents (fallback):`, state.projectList);
         } else {
-          console.error(`Erreur HTTP ${usersResponse.status} lors du chargement des utilisateurs`);
-          state.projectList = ['PARSAD', 'Autre Projet'];
-          state.projects = [...state.projectList];
-          console.warn('Utilisation des projets par défaut:', state.projectList);
+          throw new Error('Erreur même en fallback');
         }
       } catch (fallbackError) {
-        console.error('Erreur lors du chargement des utilisateurs (fallback):', fallbackError);
-        // Valeurs par défaut en cas d'échec
-        state.projectList = ['PARSAD', 'Autre Projet'];
-        state.projects = [...state.projectList];
-        console.warn('Utilisation des projets par défaut après erreur:', state.projectList);
+        console.error('Erreur lors du fallback:', fallbackError);
+        // Dernier recours : projets par défaut vides pour éviter les doublons
+        state.projectList = [];
+        state.projects = [];
+        console.warn('Aucun projet disponible - liste vide');
       }
     }
 
@@ -2006,7 +1996,7 @@
 
     const prevValue = select.value;
 
-    // Vider la liste tout en conservant l'option par défaut
+    // Vider complètement la liste tout en conservant l'option par défaut
     select.innerHTML = '<option value="">Tous les projets</option>';
 
     // Vérifier si des projets sont disponibles
@@ -2017,15 +2007,46 @@
 
     console.log(`Mise à jour du sélecteur de projets avec ${state.projects.length} projets`);
 
-    // Ajouter chaque projet comme option
+    // Ajouter chaque projet comme option avec double vérification pour éviter les doublons
+    const addedProjects = new Set();
     state.projects.forEach(project => {
-      if (project) { // S'assurer que le projet n'est pas vide
+      const cleanProject = String(project).trim();
+      if (cleanProject && !addedProjects.has(cleanProject)) {
         const option = document.createElement('option');
-        option.value = project;
-        option.textContent = project;
+        option.value = cleanProject;
+        option.textContent = cleanProject;
         select.appendChild(option);
+        addedProjects.add(cleanProject);
+        console.log(`➕ Ajout du projet: "${cleanProject}"`);
+      } else {
+        console.log(`⚠️ Projet en double ignoré: "${cleanProject}"`);
       }
     });
+
+    // Vérification finale des doublons dans le DOM
+    const finalOptions = Array.from(select.options);
+    const finalValues = finalOptions.map(o => o.value);
+    const finalDuplicates = finalValues.filter((v, i) => finalValues.indexOf(v) !== i);
+    
+    if (finalDuplicates.length > 0) {
+      console.warn('⚠️ DOUBLONS DÉTECTÉS DANS LE DOM:', finalDuplicates);
+      // Nettoyage forcé du DOM
+      const uniqueFinalOptions = [];
+      const seenValues = new Set();
+      
+      finalOptions.forEach(option => {
+        if (!seenValues.has(option.value)) {
+          uniqueFinalOptions.push(option);
+          seenValues.add(option.value);
+        }
+      });
+      
+      select.innerHTML = '';
+      uniqueFinalOptions.forEach(option => select.appendChild(option));
+      console.log('🧹 Nettoyage forcé du DOM effectué');
+    } else {
+      console.log('✅ Aucun doublon détecté dans le DOM final');
+    }
 
     // Restaurer la valeur précédente si elle existe toujours
     if (prevValue && state.projects.includes(prevValue)) {
@@ -2036,6 +2057,8 @@
     if (select.value !== prevValue) {
       select.dispatchEvent(new Event('change'));
     }
+
+    console.log(`✅ Filtre projet mis à jour avec ${addedProjects.size} projets uniques`);
   };
 
   /**

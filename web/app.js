@@ -676,15 +676,72 @@ function addScrollAnimations() {
   });
 }
 
+// Overlay de chargement immédiat — masqué automatiquement après délai ou au clic pour ne jamais bloquer
+let _navOverlayTimeout = null;
+function showNavOverlay() {
+  let el = document.getElementById('nav-loading-overlay');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'nav-loading-overlay';
+    el.setAttribute('aria-hidden', 'true');
+    el.title = 'Cliquer pour fermer';
+    el.innerHTML = '<div class="nav-loading-spinner"></div><span class="nav-loading-text">Chargement...</span>';
+    const style = document.createElement('style');
+    style.textContent = '#nav-loading-overlay{position:fixed;inset:0;background:rgba(255,255,255,0.85);backdrop-filter:blur(4px);z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1rem;opacity:0;transition:opacity .15s ease;cursor:pointer}.nav-loading-spinner{width:40px;height:40px;border:3px solid #e5e7eb;border-top-color:#667eea;border-radius:50%;animation:nav-spin .7s linear infinite}.nav-loading-text{font-family:system-ui,sans-serif;font-size:1rem;color:#374151}@keyframes nav-spin{to{transform:rotate(360deg)}}';
+    document.head.appendChild(style);
+    document.body.appendChild(el);
+    el.addEventListener('click', () => hideNavOverlay());
+  }
+  if (_navOverlayTimeout) clearTimeout(_navOverlayTimeout);
+  _navOverlayTimeout = setTimeout(hideNavOverlay, 8000);
+  el.style.display = 'flex';
+  el.style.opacity = '1';
+}
+function hideNavOverlay() {
+  if (_navOverlayTimeout) { clearTimeout(_navOverlayTimeout); _navOverlayTimeout = null; }
+  const el = document.getElementById('nav-loading-overlay');
+  if (el) { el.style.opacity = '0'; el.style.display = 'none'; }
+}
+document.addEventListener('DOMContentLoaded', hideNavOverlay);
+window.addEventListener('pageshow', hideNavOverlay);
+
+// Afficher l'overlay uniquement quand on déclenche nous-mêmes la navigation (évite blocage si un lien ne charge pas)
+// On n'affiche plus l'overlay en capture sur tout lien interne pour éviter de bloquer l'UI
+
+// Prefetch au survol pour accélérer le chargement de la page cible
+function prefetchNavUrl(url) {
+  if (!url || typeof url !== 'string') return;
+  try {
+    const full = new URL(url, window.location.origin);
+    if (full.origin !== window.location.origin || full.pathname === window.location.pathname) return;
+    const key = 'prefetch-' + full.pathname;
+    if (document.querySelector('link[data-prefetch="' + key + '"]')) return;
+    const link = document.createElement('link');
+    link.rel = 'prefetch';
+    link.href = full.pathname + full.search;
+    link.setAttribute('data-prefetch', key);
+    document.head.appendChild(link);
+  } catch (_) {}
+}
+// Prefetch au survol pour tout lien interne (nav circulaire, etc.) — mouseover permet la délégation
+document.addEventListener('mouseover', (ev) => {
+  const a = ev.target && ev.target.closest && ev.target.closest('a[href]');
+  if (!a) return;
+  const href = a.getAttribute('href');
+  if (href && !href.startsWith('#') && !href.startsWith('javascript:')) prefetchNavUrl(href.startsWith('http') ? href : (window.location.origin + (href.startsWith('/') ? href : '/' + href)));
+}, true);
+
 // Assurer un binding explicite des liens navbar (certains navigateurs bloquent la délégation globale)
 function bindNavbarLinks() {
   try {
+    const navigateTo = (href) => { showNavOverlay(); window.location.href = href; };
     document.querySelectorAll('a.navbar-link').forEach((a) => {
       if (a._navBound) return; a._navBound = true;
-      a.addEventListener('click', (ev) => {
-        const href = a.getAttribute('href');
-        if (href && !href.startsWith('#')) { ev.preventDefault(); window.location.href = href; }
-      });
+      const href = a.getAttribute('href');
+      if (href && !href.startsWith('#')) {
+        a.addEventListener('mouseenter', () => prefetchNavUrl(href));
+        a.addEventListener('click', (ev) => { ev.preventDefault(); navigateTo(href); });
+      }
     });
     document.querySelectorAll('.navbar-logout, [data-action="logout"]').forEach((btn) => {
       if (btn._logoutBound) return; btn._logoutBound = true;
@@ -716,7 +773,9 @@ function bindNavbarLinks() {
       const el = document.getElementById(id);
       if (el && !el._idNavBound) {
         el._idNavBound = true;
-        el.addEventListener('click', (ev) => { ev.preventDefault(); window.location.href = idToUrl[id]; });
+        const url = idToUrl[id];
+        el.addEventListener('mouseenter', () => prefetchNavUrl(url));
+        el.addEventListener('click', (ev) => { ev.preventDefault(); navigateTo(url); });
       }
     });
   } catch (e) { console.warn('bindNavbarLinks failed', e); }
@@ -780,6 +839,7 @@ document.addEventListener('click', (ev) => {
       const href = link.getAttribute('href');
       if (href && !href.startsWith('#')) {
         ev.preventDefault();
+        showNavOverlay();
         window.location.href = href;
       }
     }
@@ -787,6 +847,7 @@ document.addEventListener('click', (ev) => {
     const logo = ev.target && ev.target.closest && ev.target.closest('.navbar-logo, .navbar-brand-link, .org-logo, #site-logo');
     if (logo && !(logo.tagName && logo.tagName.toLowerCase() === 'a')) {
       ev.preventDefault();
+      showNavOverlay();
       window.location.href = '/home.html';
       return;
     }

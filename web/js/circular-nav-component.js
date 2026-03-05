@@ -75,6 +75,12 @@ class CircularNav extends HTMLElement {
         label: 'Suivi Activité',
         roles: ['AGENT', 'SUPERVISEUR', 'ADMIN', 'SUPERADMIN']
       },
+      { 
+        href: '/planning-consolidated.html', 
+        icon: '📊', 
+        label: 'Planning Consolidé',
+        roles: ['SUPERVISEUR', 'ADMIN', 'SUPERADMIN']
+      },
       
       // Gestion et administration
       { 

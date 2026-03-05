@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Diagnostic Activités - Presence CCR-B</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 1000px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .btn {
+            background: #007bff;
+            color: white;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 10px 5px;
+            font-size: 14px;
+        }
+        .btn:hover {
+            background: #0056b3;
+        }
+        .console-output {
+            background: #1e1e1e;
+            color: #00ff00;
+            padding: 20px;
+            border-radius: 5px;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            max-height: 400px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            margin-top: 20px;
+        }
+        .status {
+            padding: 15px;
+            border-radius: 5px;
+            margin: 15px 0;
+        }
+        .status.info {
+            background: #d1ecf1;
+            border: 1px solid #bee5eb;
+            color: #0c5460;
+        }
+        .status.error {
+            background: #f8d7da;
+            border: 1px solid #f5c6cb;
+            color: #721c24;
+        }
+        .status.success {
+            background: #d4edda;
+            border: 1px solid #c3e6cb;
+            color: #155724;
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔍 Diagnostic des Activités</h1>
+        
+        <div class="status info">
+            <strong>📋 Problème:</strong> "Impossible de charger les activités. Vérifiez votre connexion."
+            <br><strong>🔍 Objectif:</strong> Identifier pourquoi l'endpoint /api/planifications ne répond pas correctement.
+        </div>
+
+        <button class="btn" onclick="testPlanifications()">Tester /api/planifications</button>
+        <button class="btn" onclick="testLoadActivities()">Tester loadActivities()</button>
+        <button class="btn" onclick="testAuth()">Tester l'authentification</button>
+        <button class="btn" onclick="testUser()">Tester profil utilisateur</button>
+
+        <div id="output" class="console-output">
+            Console de diagnostic des activités...
+            Les résultats apparaîtront ici.
+        </div>
+    </div>
+
+    <script>
+        // Rediriger la console vers la page
+        const originalLog = console.log;
+        const originalError = console.error;
+        const originalWarn = console.warn;
+        
+        function addToOutput(message, type = 'log') {
+            const output = document.getElementById('output');
+            const timestamp = new Date().toLocaleTimeString();
+            const color = type === 'error' ? '#ff6b6b' : type === 'warn' ? '#ffc107' : type === 'success' ? '#28a745' : '#00ff00';
+            
+            output.innerHTML += `<span style="color: #888">[${timestamp}]</span> <span style="color: ${color}">${message}</span>\n`;
+            output.scrollTop = output.scrollHeight;
+        }
+        
+        console.log = function(...args) {
+            originalLog.apply(console, args);
+            addToOutput(args.join(' '), 'log');
+        };
+        
+        console.error = function(...args) {
+            originalError.apply(console, args);
+            addToOutput(args.join(' '), 'error');
+        };
+        
+        console.warn = function(...args) {
+            originalWarn.apply(console, args);
+            addToOutput(args.join(' '), 'warn');
+        };
+
+        async function testLoadActivities() {
+            console.log('🔍 Test de la fonction loadActivities()...');
+            
+            try {
+                const jwt = localStorage.getItem('jwt');
+                if (!jwt) {
+                    console.error('❌ Token JWT non trouvé');
+                    return;
+                }
+                
+                console.log('✅ Token JWT trouvé');
+                
+                // Simuler la fonction loadActivities() du fichier agent-activity-tracking.js
+                const today = new Date();
+                const fromStr = new Date(today.getFullYear(), today.getMonth(), 1).toISOString().slice(0, 10);
+                const toStr = new Date(today.getFullYear(), today.getMonth() + 1, 0).toISOString().slice(0, 10);
+                
+                console.log('📅 Période testée:', fromStr, 'à', toStr);
+                
+                // Construire l'URL comme dans loadActivities()
+                let url = `/api/planifications?from=${fromStr}&to=${toStr}`;
+                
+                // Simuler le filtrage par utilisateur (comme dans le code original)
+                const decoded = JSON.parse(atob(jwt.split('.')[1]));
+                const currentUserId = decoded.id;
+                if (currentUserId) {
+                    url += `&user_id=${currentUserId}`;
+                    console.log(`🔒 Test pour l'agent ${currentUserId} uniquement`);
+                }
+                
+                console.log(`📡 URL complète: ${url}`);
+                
+                const response = await fetch(url, {
+                    method: 'GET',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${jwt}`
+                    }
+                });
+                
+                console.log(`📨 Réponse: ${response.status} ${response.statusText}`);
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    console.log('📊 Données brutes reçues:', data);
+                    
+                    // Simuler extractArrayFromResponse()
+                    let activities = [];
+                    if (Array.isArray(data)) {
+                        activities = data;
+                    } else if (data && data.planifications) {
+                        activities = data.planifications;
+                    } else if (data && data.activities) {
+                        activities = data.activities;
+                    }
+                    
+                    console.log(`✅ ${activities.length} activités extraites`);
+                    
+                    if (activities.length > 0) {
+                        console.log('📋 Première activité:', activities[0]);
+                        console.log('🎯 loadActivities() devrait fonctionner');
+                    } else {
+                        console.log('⚠️ Aucune activité trouvée pour cette période');
+                    }
+                    
+                } else {
+                    console.error('❌ Erreur HTTP:', response.status);
+                    const errorText = await response.text();
+                    console.error('📝 Détails erreur:', errorText);
+                    console.error('🚨 C\'est probablement la cause du problème "Impossible de charger les activités"');
+                }
+                
+            } catch (error) {
+                console.error('❌ Erreur testLoadActivities:', error);
+                console.error('🚨 Cette erreur cause probablement le message "Impossible de charger les activités"');
+            }
+        }
+
+        async function testPlanifications() {
+            console.log('🔍 Test de l\'endpoint /api/planifications...');
+            
+            try {
+                const jwt = localStorage.getItem('jwt');
+                if (!jwt) {
+                    console.error('❌ Token JWT non trouvé');
+                    return;
+                }
+                
+                console.log('✅ Token JWT trouvé');
+                
+                // Test avec période actuelle
+                const today = new Date();
+                const fromStr = new Date(today.getFullYear(), today.getMonth(), 1).toISOString().slice(0, 10);
+                const toStr = new Date(today.getFullYear(), today.getMonth() + 1, 0).toISOString().slice(0, 10);
+                
+                const url = `/api/planifications?from=${fromStr}&to=${toStr}`;
+                console.log(`📡 URL: ${url}`);
+                
+                const response = await fetch(url, {
+                    method: 'GET',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${jwt}`
+                    }
+                });
+                
+                console.log(`📨 Réponse: ${response.status} ${response.statusText}`);
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    console.log('📊 Données reçues:', data);
+                    console.log(`✅ ${Array.isArray(data) ? data.length : 'Non-array'} activités trouvées`);
+                    
+                    if (Array.isArray(data)) {
+                        console.log('📋 Première activité:', data[0] || 'Aucune');
+                    }
+                } else {
+                    console.error('❌ Erreur HTTP:', response.status);
+                    const errorText = await response.text();
+                    console.error('📝 Détails erreur:', errorText);
+                }
+                
+            } catch (error) {
+                console.error('❌ Erreur testPlanifications:', error);
+            }
+        }
+
+        async function testAuth() {
+            console.log('🔍 Test de l\'authentification...');
+            
+            try {
+                const jwt = localStorage.getItem('jwt');
+                if (!jwt) {
+                    console.error('❌ Token JWT non trouvé');
+                    return;
+                }
+                
+                // Décoder le token pour vérifier
+                try {
+                    const decoded = JSON.parse(atob(jwt.split('.')[1]));
+                    console.log('✅ Token décodé:', {
+                        id: decoded.id,
+                        email: decoded.email,
+                        role: decoded.role,
+                        exp: new Date(decoded.exp * 1000).toLocaleString()
+                    });
+                    
+                    // Vérifier si le token est expiré
+                    if (decoded.exp * 1000 < Date.now()) {
+                        console.error('❌ Token expiré');
+                    } else {
+                        console.log('✅ Token valide');
+                    }
+                } catch (decodeError) {
+                    console.error('❌ Erreur décodage token:', decodeError);
+                }
+                
+            } catch (error) {
+                console.error('❌ Erreur testAuth:', error);
+            }
+        }
+
+        async function testUser() {
+            console.log('🔍 Test du profil utilisateur...');
+            
+            try {
+                const jwt = localStorage.getItem('jwt');
+                if (!jwt) {
+                    console.error('❌ Token JWT non trouvé');
+                    return;
+                }
+                
+                const response = await fetch('/api/user/profile', {
+                    method: 'GET',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${jwt}`
+                    }
+                });
+                
+                console.log(`📨 Réponse profil: ${response.status} ${response.statusText}`);
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    console.log('📊 Profil utilisateur:', data);
+                } else {
+                    console.error('❌ Erreur profil:', response.status);
+                    const errorText = await response.text();
+                    console.error('📝 Détails erreur:', errorText);
+                }
+                
+            } catch (error) {
+                console.error('❌ Erreur testUser:', error);
+            }
+        }
+
+        // Lancer un test automatique au chargement
+        window.addEventListener('load', () => {
+            console.log('📋 Page de diagnostic des activités chargée');
+            console.log('💡 Cliquez sur les boutons pour tester les différents endpoints');
+        });
+    </script>
+</body>
+</html>

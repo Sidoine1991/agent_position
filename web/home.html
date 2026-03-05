@@ -1991,6 +1991,11 @@
           <i class="bi bi-download me-2"></i>Rapport Agent
         </a>
         
+        <!-- Bouton Planification Consolidée (superviseurs/admins uniquement) -->
+        <a href="/planning-consolidated.html" class="btn-nav btn-success supervisor-only" style="display: none;">
+          <i class="fas fa-calendar-alt me-2"></i>Planning Consolidé
+        </a>
+        
         <!-- Toggle mode sombre/clair -->
         <button class="theme-toggle" id="theme-toggle" title="Basculer le mode sombre/clair">
           <i class="fas fa-moon"></i>
@@ -2016,6 +2021,11 @@
       </a>
       <a href="/web/agent-dashboard.html" class="btn-nav btn-primary">
         <i class="fas fa-chart-line me-2"></i>Rapport Agent
+      </a>
+      
+      <!-- Bouton Planification Consolidée mobile (superviseurs/admins uniquement) -->
+      <a href="/planning-consolidated.html" class="btn-nav btn-success supervisor-only" style="display: none;">
+        <i class="fas fa-calendar-alt me-2"></i>Planning Consolidé
       </a>
     </nav>
   </header>
@@ -2817,7 +2827,41 @@
     }
 
     // Initialiser l'animation après le chargement de la page
-    document.addEventListener('DOMContentLoaded', initPartnersScroll);
+    document.addEventListener('DOMContentLoaded', () => {
+      initPartnersScroll();
+      checkUserPermissions();
+    });
+
+    // Vérifier les permissions de l'utilisateur et afficher les boutons superviseurs
+    async function checkUserPermissions() {
+      try {
+        const token = localStorage.getItem('jwt');
+        if (!token) return;
+        
+        const response = await fetch('/api/profile', {
+          headers: {
+            'Authorization': `Bearer ${token}`
+          }
+        });
+        
+        if (response.ok) {
+          const data = await response.json();
+          const user = data.user || data;
+          const role = (user.role || '').toLowerCase();
+          
+          // Afficher les boutons de planification consolidée uniquement pour les superviseurs et admins
+          if (['admin', 'supervisor', 'superviseur', 'superadmin'].includes(role)) {
+            const supervisorButtons = document.querySelectorAll('.supervisor-only');
+            supervisorButtons.forEach(button => {
+              button.style.display = 'inline-flex';
+            });
+            console.log('✅ Boutons de planification consolidée affichés pour:', user.role);
+          }
+        }
+      } catch (error) {
+        console.error('❌ Erreur vérification permissions:', error);
+      }
+    }
   </script>
   
   <!-- Script de traduction -->

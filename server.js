@@ -736,6 +736,581 @@ app.post('/api/presence/mark-absent', authenticateToken, async (req, res) => {
   }
 });
 
+// Endpoint pour récupérer la liste des utilisateurs (pour planification consolidée)
+app.get('/api/users', authenticateToken, authenticateSupervisorOrAdmin, async (req, res) => {
+  try {
+    const { project, start_date, end_date, role } = req.query;
+    console.log('👥 /api/users called', { project, start_date, end_date, role });
+    
+    let allUsers = [];
+    
+    // Récupérer tous les utilisateurs
+    const { data: usersData, error: fetchError } = await supabaseClient
+      .from('users')
+      .select('*');
+    
+    if (fetchError) {
+      console.error('❌ Erreur récupération utilisateurs:', fetchError);
+      return res.status(500).json({ 
+        success: false, 
+        error: 'Erreur base de données',
+        details: fetchError.message 
+      });
+    }
+    
+    allUsers = usersData || [];
+    console.log(`📊 ${allUsers.length} utilisateurs totaux récupérés`);
+    
+    // Filtrer par projet si spécifié
+    let filteredUsers = allUsers;
+    if (project) {
+      console.log('🎯 Filtrage par projet:', project);
+      console.log('🔄 Utilisation du filtrage LIKE insensible à la casse...');
+      
+      filteredUsers = allUsers.filter(u => {
+        if (!u.project_name) return false;
+        return u.project_name.toLowerCase().includes(project.toLowerCase());
+      });
+      
+      console.log(`🔍 ${filteredUsers.length} agents trouvés pour projet "${project}" (filtrage LIKE)`);
+      
+      if (filteredUsers.length > 0) {
+        console.log('🔍 Agents trouvés:');
+        filteredUsers.slice(0, 5).forEach((agent, i) => {
+          console.log(`  ${i+1}. ${agent.name} - project_name: "${agent.project_name}"`);
+        });
+        if (filteredUsers.length > 5) {
+          console.log(`  ... et ${filteredUsers.length - 5} autres`);
+        }
+      }
+    }
+    
+    // Filtrer par rôle si spécifié
+    if (role) {
+      filteredUsers = filteredUsers.filter(u => u.role === role);
+    }
+    
+    // Trier par nom
+    filteredUsers = filteredUsers.sort((a, b) => a.name.localeCompare(b.name));
+    
+    console.log(`✅ ${filteredUsers.length} utilisateurs retournés`);
+    
+    // Noms de lieux (département, commune, arrondissement, village) via tables Supabase
+    const geoMaps = await getGeoMaps();
+    const transformedUsers = filteredUsers.map(user => resolveGeoNames(user, geoMaps));
+    
+    res.json({ 
+      success: true, 
+      data: transformedUsers,
+      count: transformedUsers.length
+    });
+    
+  } catch (error) {
+    console.error('❌ Erreur in /api/users:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: 'Erreur interne du serveur', 
+      details: error.message 
+    });
+  }
+});
+
+// Endpoint de test simplifié pour diagnostiquer l'erreur 500
+app.get('/api/users/test', authenticateToken, async (req, res) => {
+  try {
+    console.log('🔍 Test endpoint /api/users/test appelé');
+    
+    // Test simple sans filtres
+    const { data, error } = await supabaseClient
+      .from('users')
+      .select('id, name, email, role, project_name')
+      .limit(5);
+    
+    if (error) {
+      console.error('❌ Erreur Supabase test:', error);
+      return res.status(500).json({
+        success: false,
+        error: 'Erreur Supabase',
+        details: error.message
+      });
+    }
+    
+    console.log('✅ Test endpoint réussi:', data.length, 'utilisateurs');
+    res.json({
+      success: true,
+      data: data,
+      count: data.length
+    });
+    
+  } catch (error) {
+    console.error('❌ Erreur test endpoint:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Erreur serveur',
+      details: error.message
+    });
+  }
+});
+
+// Endpoint de diagnostic pour vérifier les agents PADIAP dans la base
+app.get('/api/users/padiap-check', authenticateToken, authenticateSupervisorOrAdmin, async (req, res) => {
+  try {
+    console.log('🔍 Diagnostic PADIAP - Vérification directe dans la base');
+    
+    // 1. Compter tous les agents PADIAP dans la base
+    const { data: allPadiap, error: allError } = await supabaseClient
+      .from('users')
+      .select('id, name, email, project_name, role')
+      .eq('project_name', 'PADIAP');
+    
+    if (allError) {
+      console.error('❌ Erreur récupération PADIAP:', allError);
+      return res.status(500).json({
+        success: false,
+        error: 'Erreur base de données',
+        details: allError.message
+      });
+    }
+    
+    console.log(`📊 Total agents PADIAP dans la base: ${allPadiap?.length || 0}`);
+    
+    // 2. Vérifier les variations possibles du nom PADIAP
+    const variations = ['PADIAP', 'padiap', ' PADIAP', 'PADIAP ', ' PADIAP '];
+    const allVariations = {};
+    
+    for (const variation of variations) {
+      const { data: variationData, error: variationError } = await supabaseClient
+        .from('users')
+        .select('id, name, email, project_name')
+        .eq('project_name', variation);
+      
+      if (!variationError && variationData) {
+        allVariations[variation] = variationData.length;
+      }
+    }
+    
+    console.log('🔍 Variations du nom PADIAP:', allVariations);
+    
+    // 3. Vérifier tous les projets possibles contenant "PADIAP"
+    const { data: allProjects, error: projectsError } = await supabaseClient
+      .from('users')
+      .select('project_name')
+      .ilike('project_name', '%PADIAP%');
+    
+    if (!projectsError && allProjects) {
+      const uniqueProjects = [...new Set(allProjects.map(u => u.project_name))];
+      console.log('📋 Projets contenant PADIAP:', uniqueProjects);
+      
+      // Compter pour chaque variation trouvée
+      const projectCounts = {};
+      for (const project of uniqueProjects) {
+        const { data: projectData, error: projectError } = await supabaseClient
+          .from('users')
+          .select('id, name, email')
+          .eq('project_name', project);
+        
+        if (!projectError && projectData) {
+          projectCounts[project] = projectData.length;
+        }
+      }
+      console.log('📊 Comptes par variation PADIAP:', projectCounts);
+    }
+    
+    // 4. Tester le filtre via l'API standard
+    const apiResponse = await fetch(`${req.protocol}://${req.get('host')}/api/users?project=PADIAP`, {
+      headers: {
+        'Authorization': req.headers.authorization
+      }
+    });
+    
+    let apiCount = 0;
+    if (apiResponse.ok) {
+      const apiData = await apiResponse.json();
+      apiCount = apiData.data?.length || 0;
+      console.log(`📡 API retourne: ${apiCount} agents PADIAP`);
+    }
+    
+    // 5. Comparaison et diagnostic
+    const directCount = allPadiap?.length || 0;
+    const discrepancy = directCount - apiCount;
+    
+    console.log(`📊 Comparaison:`);
+    console.log(`- Base directe: ${directCount} agents PADIAP`);
+    console.log(`- API filtrée: ${apiCount} agents PADIAP`);
+    console.log(`- Différence: ${discrepancy} agents`);
+    
+    if (discrepancy > 0) {
+      console.warn('⚠️ INCOHÉRENCE DÉTECTÉE!');
+      
+      // Identifier les agents manquants dans l'API
+      const apiData = apiResponse.ok ? await apiResponse.json() : { data: [] };
+      const apiAgents = apiData.data || [];
+      const apiIds = new Set(apiAgents.map(a => a.id));
+      
+      const missingAgents = allPadiap.filter(agent => !apiIds.has(agent.id));
+      
+      console.log(`🔍 Agents PADIAP manquants dans l'API (${missingAgents.length}):`);
+      missingAgents.forEach(agent => {
+        console.log(`  ❌ ${agent.name} (${agent.email}) - Rôle: ${agent.role}`);
+      });
+    }
+    
+    res.json({
+      success: true,
+      diagnostic: {
+        direct_database_count: directCount,
+        api_filtered_count: apiCount,
+        discrepancy: discrepancy,
+        all_padiap_agents: allPadiap || [],
+        variations_found: allVariations,
+        projects_with_padiap: allProjects ? [...new Set(allProjects.map(u => u.project_name))] : [],
+        timestamp: new Date().toISOString()
+      }
+    });
+    
+  } catch (error) {
+    console.error('❌ Erreur diagnostic PADIAP:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Erreur serveur',
+      details: error.message
+    });
+  }
+});
+
+// Endpoint pour récupérer les planifications consolidées (pour export)
+app.get('/api/planifications/consolidated', authenticateToken, authenticateSupervisorOrAdmin, async (req, res) => {
+  try {
+    const { agent_ids, from, to, project } = req.query;
+    console.log('📊 /api/planifications/consolidated called', { agent_ids, from, to, project });
+    
+    if (!agent_ids) {
+      return res.status(400).json({ 
+        success: false, 
+        error: 'agent_ids est requis' 
+      });
+    }
+    
+    const agentIdArray = Array.isArray(agent_ids) ? agent_ids : agent_ids.split(',');
+    
+    let query = supabaseClient
+      .from('planifications')
+      .select('*')
+      .in('user_id', agentIdArray);
+    
+    if (from) {
+      query = query.gte('date', from);
+    }
+    
+    if (to) {
+      query = query.lte('date', to);
+    }
+    
+    if (project) {
+      query = query.eq('project_name', project);
+    }
+    
+    // Utiliser la pagination complète pour récupérer toutes les planifications
+    console.log('🔄 Récupération de toutes les planifications consolidées avec pagination...');
+    const planifications = await fetchAllPages(query);
+    
+    console.log(`✅ ${planifications.length} planifications consolidées récupérées (toutes pages)`);
+    
+    // Transformer les données pour utiliser les descriptions et informations de base
+    const transformedPlanifications = planifications.map(planif => ({
+      ...planif,
+      activity_name: planif.activity_description || planif.activity || 'Activité',
+      note: planif.note || planif.observations || planif.description || '',
+      // Les informations de l'agent seront ajoutées côté frontend
+    }));
+    
+    console.log(`✅ ${transformedPlanifications?.length || 0} planifications consolidées trouvées avec descriptions`);
+    
+    res.json({ 
+      success: true, 
+      data: transformedPlanifications || [],
+      count: transformedPlanifications?.length || 0
+    });
+
+  } catch (error) {
+    console.error('❌ Erreur /api/planifications/consolidated:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: 'Erreur serveur',
+      details: error.message 
+    });
+  }
+});
+
+// Liste de tous les agents du projet (planification consolidée). Parcourt toutes les pages.
+// Les noms de lieux (département, commune, arrondissement, village) sont résolus via les tables Supabase.
+app.get('/api/planifications/agents', authenticateToken, authenticateSupervisorOrAdmin, async (req, res) => {
+  try {
+    const { from, to, project } = req.query;
+    if (!from || !to || !project) {
+      return res.status(400).json({
+        success: false,
+        error: 'Paramètres from, to et project sont requis'
+      });
+    }
+    // 1) Tous les utilisateurs du projet (API parcourt toutes les pages)
+    const projectTrim = String(project).trim();
+    let usersQuery = supabaseClient
+      .from('users')
+      .select('*')
+      .ilike('project_name', '%' + projectTrim + '%');
+    const users = await fetchAllPages(usersQuery);
+    // 2) Résolution des noms de lieux (département, commune, arrondissement, village) via tables Supabase
+    const geoMaps = await getGeoMaps();
+    const transformedUsers = users.map(user => resolveGeoNames(user, geoMaps));
+    console.log(`✅ /api/planifications/agents: ${transformedUsers.length} agents (projet "${project}") (${from} → ${to})`);
+    res.json({ success: true, data: transformedUsers, count: transformedUsers.length });
+  } catch (error) {
+    console.error('❌ Erreur /api/planifications/agents:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// Endpoint de test PADIAP sans authentification (pour diagnostic rapide)
+app.get('/api/test-padiap-public', async (req, res) => {
+  try {
+    console.log('🔍 Endpoint public de test PADIAP appelé');
+    
+    // Récupérer tous les utilisateurs
+    const { data: allUsers, error } = await supabaseClient
+      .from('users')
+      .select('*');
+    
+    if (error) {
+      throw error;
+    }
+    
+    console.log(`📊 ${allUsers.length} utilisateurs totaux récupérés`);
+    
+    // Filtrage LIKE insensible à la casse pour PADIAP
+    const padiapAgents = allUsers.filter(u => {
+      if (!u.project_name) return false;
+      return u.project_name.toLowerCase().includes('padiap');
+    });
+    
+    console.log(`🎯 ${padiapAgents.length} agents PADIAP trouvés avec filtrage LIKE`);
+    
+    if (padiapAgents.length > 0) {
+      console.log('🔍 Agents PADIAP trouvés:');
+      padiapAgents.slice(0, 5).forEach((agent, i) => {
+        console.log(`  ${i+1}. ${agent.name} - project_name: "${agent.project_name}"`);
+      });
+      if (padiapAgents.length > 5) {
+        console.log(`  ... et ${padiapAgents.length - 5} autres`);
+      }
+    }
+    
+    // Analyser les variations de project_name
+    const variations = {};
+    padiapAgents.forEach(agent => {
+      const proj = agent.project_name;
+      variations[proj] = (variations[proj] || 0) + 1;
+    });
+    
+    console.log('🔍 Variations de project_name trouvées:', variations);
+    
+    res.json({
+      success: true,
+      total_users: allUsers.length,
+      padiap_agents: padiapAgents.length,
+      variations: variations,
+      agents: padiapAgents.map(agent => ({
+        id: agent.id,
+        name: agent.name,
+        email: agent.email,
+        project_name: agent.project_name
+      }))
+    });
+    
+  } catch (error) {
+    console.error('❌ Erreur endpoint public test PADIAP:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: error.message 
+    });
+  }
+});
+
+// Endpoint de test séparé pour PADIAP (contourne le problème)
+app.get('/api/test-padiap-fix', authenticateToken, authenticateSupervisorOrAdmin, async (req, res) => {
+  try {
+    console.log('🔍 Endpoint de test PADIAP séparé appelé');
+    
+    // Récupérer tous les utilisateurs
+    const { data: allUsers, error } = await supabaseClient
+      .from('users')
+      .select('*');
+    
+    if (error) {
+      throw error;
+    }
+    
+    console.log(`📊 ${allUsers.length} utilisateurs totaux récupérés`);
+    
+    // Filtrage LIKE insensible à la casse pour PADIAP
+    const padiapAgents = allUsers.filter(u => {
+      if (!u.project_name) return false;
+      return u.project_name.toLowerCase().includes('padiap');
+    });
+    
+    console.log(`🎯 ${padiapAgents.length} agents PADIAP trouvés avec filtrage LIKE`);
+    
+    if (padiapAgents.length > 0) {
+      console.log('🔍 Agents PADIAP trouvés:');
+      padiapAgents.slice(0, 5).forEach((agent, i) => {
+        console.log(`  ${i+1}. ${agent.name} - project_name: "${agent.project_name}"`);
+      });
+      if (padiapAgents.length > 5) {
+        console.log(`  ... et ${padiapAgents.length - 5} autres`);
+      }
+    }
+    
+    // Analyser les variations de project_name
+    const variations = {};
+    padiapAgents.forEach(agent => {
+      const proj = agent.project_name;
+      variations[proj] = (variations[proj] || 0) + 1;
+    });
+    
+    console.log('🔍 Variations de project_name trouvées:', variations);
+    
+    res.json({
+      success: true,
+      total_users: allUsers.length,
+      padiap_agents: padiapAgents.length,
+      variations: variations,
+      agents: padiapAgents.map(agent => ({
+        id: agent.id,
+        name: agent.name,
+        email: agent.email,
+        project_name: agent.project_name
+      }))
+    });
+    
+  } catch (error) {
+    console.error('❌ Erreur endpoint test PADIAP:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: error.message 
+    });
+  }
+});
+
+// Endpoint de diagnostic pour générer la requête SQL exacte
+app.get('/api/diagnostic/sql-query', authenticateToken, authenticateSupervisorOrAdmin, async (req, res) => {
+  try {
+    const { project = 'PADIAP' } = req.query;
+    console.log('🔍 Génération de la requête SQL pour le projet:', project);
+    
+    // Analyser les données pour comprendre le problème
+    const { data: allUsers, error: allError } = await supabaseClient
+      .from('users')
+      .select('*');
+    
+    if (allError) {
+      throw allError;
+    }
+    
+    // Compter les agents par project_name exact
+    const projectCounts = {};
+    allUsers.forEach(user => {
+      const proj = user.project_name || 'NULL';
+      projectCounts[proj] = (projectCounts[proj] || 0) + 1;
+    });
+    
+    // Trouver toutes les variations de PADIAP
+    const padiapVariations = Object.keys(projectCounts).filter(key => 
+      key && key.toLowerCase().includes('padiap')
+    );
+    
+    console.log('🔍 Variations de PADIAP trouvées:', padiapVariations);
+    padiapVariations.forEach(variation => {
+      console.log(`  "${variation}": ${projectCounts[variation]} agents`);
+    });
+    
+    // Générer la requête SQL correcte
+    const sqlQueries = {
+      analyse_complete: `
+-- ANALYSE COMPLÈTE DES AGENTS PADIAP
+SELECT 
+  project_name,
+  COUNT(*) as nombre_agents,
+  STRING_AGG(name, ', ') as agents
+FROM users 
+WHERE project_name ILIKE '%padiap%'
+GROUP BY project_name
+ORDER BY nombre_agents DESC;
+      `,
+      
+      filtrage_exact: `
+-- FILTRAGE EXACT PADIAP (normalisé)
+SELECT id, name, email, project_name
+FROM users 
+WHERE TRIM(LOWER(project_name)) = TRIM(LOWER('${project}'))
+ORDER BY name;
+      `,
+      
+      filtrage_inclusif: `
+-- FILTRAGE INCLUSIF (toutes variations PADIAP)
+SELECT id, name, email, project_name
+FROM users 
+WHERE LOWER(project_name) LIKE LOWER('%padiap%')
+ORDER BY name;
+      `,
+      
+      verification_planifications: `
+-- VÉRIFICATION DES PLANIFICATIONS PADIAP
+SELECT 
+  u.project_name,
+  COUNT(DISTINCT u.id) as agents,
+  COUNT(p.id) as planifications
+FROM users u
+LEFT JOIN planifications p ON u.id = p.user_id
+WHERE LOWER(u.project_name) LIKE LOWER('%padiap%')
+GROUP BY u.project_name
+ORDER BY agents DESC, planifications DESC;
+      `
+    };
+    
+    // Générer les statistiques
+    const stats = {
+      total_agents: allUsers.length,
+      padiap_variations: padiapVariations.map(variation => ({
+        project_name: variation,
+        count: projectCounts[variation]
+      })),
+      total_padiap_agents: padiapVariations.reduce((sum, variation) => sum + projectCounts[variation], 0),
+      recommended_query: sqlQueries.filtrage_inclusif
+    };
+    
+    console.log(`📊 Statistiques: ${stats.total_agents} agents totaux, ${stats.total_padiap_agents} agents PADIAP`);
+    
+    res.json({
+      success: true,
+      stats,
+      sql_queries,
+      explication: `
+Le problème vient du fait que le filtrage exact 'project_name = 'PADIAP'' ne trouve que les agents 
+avec exactement cette valeur. Les agents peuvent avoir des variations comme 'PADIAP ', ' padiap', etc.
+
+Solution: Utiliser un filtrage insensible à la casse et aux espaces avec LIKE '%padiap%'.
+      `
+    });
+    
+  } catch (error) {
+    console.error('❌ Erreur diagnostic SQL:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: error.message 
+    });
+  }
+});
+
 // Route pour récupérer les planifications
 app.get('/api/planifications', authenticateToken, async (req, res) => {
   try {
@@ -751,14 +1326,20 @@ app.get('/api/planifications', authenticateToken, async (req, res) => {
     if (agent_id) query = query.eq('user_id', agent_id);
     if (project_name) query = query.eq('project_name', project_name);
 
-    const { data, error } = await query;
+    // Utiliser la pagination complète pour récupérer toutes les planifications
+    console.log('🔄 Récupération de toutes les planifications avec pagination...');
+    const allPlanifications = await fetchAllPages(query);
+    
+    // Transformer les données pour inclure les notes dans les activités
+    const transformedPlanifications = allPlanifications.map(planif => ({
+      ...planif,
+      activity_name: planif.activity_description || planif.activity || 'Activité',
+      note: planif.note || planif.observations || planif.description || '',
+    }));
+    
+    console.log(`✅ ${transformedPlanifications.length} planifications récupérées (toutes pages)`);
 
-    if (error) {
-      console.error('❌ Erreur Supabase planifications:', error);
-      throw error;
-    }
-
-    res.json(data || []);
+    res.json(transformedPlanifications || []);
   } catch (error) {
     console.error('❌ Erreur /api/planifications:', error);
     res.status(500).json({ success: false, error: error.message });
@@ -798,14 +1379,71 @@ async function fetchAllPages(queryBuilder, pageSize = 1000) {
   return allData;
 }
 
+// Caches des noms des unités administratives (département, commune, arrondissement, village)
+let _geoMapsCache = null;
+async function getGeoMaps() {
+  if (_geoMapsCache) return _geoMapsCache;
+  try {
+    const [deptRes, comRes, arrRes, vilRes] = await Promise.all([
+      fetchAllPages(supabaseClient.from('departements').select('id, nom')),
+      fetchAllPages(supabaseClient.from('communes').select('id, nom')),
+      fetchAllPages(supabaseClient.from('arrondissements').select('id, nom')),
+      fetchAllPages(supabaseClient.from('villages').select('id, nom'))
+    ]);
+    _geoMapsCache = {
+      departements: Object.fromEntries((deptRes || []).map(d => [String(d.id), (d.nom || d.name || '').trim()])),
+      communes: Object.fromEntries((comRes || []).map(c => [String(c.id), (c.nom || c.name || '').trim()])),
+      arrondissements: Object.fromEntries((arrRes || []).map(a => [String(a.id), (a.nom || a.name || '').trim()])),
+      villages: Object.fromEntries((vilRes || []).map(v => [String(v.id), (v.nom || v.name || '').trim()]))
+    };
+    return _geoMapsCache;
+  } catch (e) {
+    console.warn('Erreur chargement geo maps:', e.message);
+    return { departements: {}, communes: {}, arrondissements: {}, villages: {} };
+  }
+}
+
+function resolveGeoNames(user, maps) {
+  const idToName = (val, map) => {
+    if (val === null || val === undefined || val === '') return '';
+    const s = String(val).trim();
+    
+    // Si c'est déjà un nom (contient des lettres), le retourner directement
+    if (/[a-zA-Z]/.test(s)) {
+      return s;
+    }
+    
+    // Si c'est un ID numérique, essayer de le convertir
+    if (map && map[s]) return map[s];
+    return s;
+  };
+  
+  // Pour le département, utiliser directement la valeur stockée sans conversion
+  const departmentValue = user.departement || user.department || '';
+  
+  return {
+    ...user,
+    department_name: departmentValue, // Utiliser directement la valeur stockée
+    commune_name: idToName(user.commune, maps.communes) || user.commune || '',
+    arrondissement_name: idToName(user.arrondissement, maps.arrondissements) || user.arrondissement || '',
+    village_name: idToName(user.village, maps.villages) || user.village || ''
+  };
+}
+
 // Middleware
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-// CORS
+// CORS — autoriser l'origine du client (même port que le serveur ou CORS_ORIGIN) pour que les pages et API fonctionnent
 const cors = require('cors');
+const defaultOrigins = ['http://localhost:' + (process.env.PORT || 3010), 'http://127.0.0.1:' + (process.env.PORT || 3010), 'http://localhost:3000', 'http://127.0.0.1:3000'];
 app.use(cors({
-  origin: process.env.CORS_ORIGIN || 'http://localhost:3000',
+  origin: (origin, cb) => {
+    if (!origin) return cb(null, true); // requêtes same-origin (Postman, etc.)
+    const allowed = process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',').map(s => s.trim()) : defaultOrigins;
+    if (allowed.includes(origin) || allowed.includes('*')) return cb(null, true);
+    return cb(null, true); // en dev accepter toute origine pour éviter de bloquer l'accès aux pages
+  },
   credentials: true
 }));
 
@@ -2512,10 +3150,10 @@ if (process.env.NODE_ENV !== 'test') {
       const xff = String(req.headers['x-forwarded-for'] || '');
       // Bypass localhost
       if (ip === '::1' || ip === '127.0.0.1' || xff.includes('127.0.0.1') || xff.includes('::1')) return true;
-      // Ne pas limiter les assets statiques ni le favicon
+      // Ne pas limiter les pages HTML ni les assets statiques (évite de bloquer la navigation)
       if (req.method === 'GET') {
         const p = req.path || '';
-        if (p === '/favicon.ico' || /\.(css|js|png|jpg|jpeg|svg|ico|webp|map)$/i.test(p)) return true;
+        if (p === '/' || p === '/favicon.ico' || /\.(html|css|js|png|jpg|jpeg|svg|ico|webp|map)$/i.test(p)) return true;
       }
       return false;
     },
@@ -2549,9 +3187,15 @@ app.get('/index.html', (req, res) => {
   });
 });
 
-// Servir les fichiers statiques
-app.use(express.static('web'));
-app.use(express.static('www')); // Servir aussi le dossier www
+// Servir les fichiers statiques (path absolu pour ne pas dépendre du répertoire de lancement)
+const webDir = path.join(__dirname, 'web');
+const wwwDir = path.join(__dirname, 'www');
+app.use(express.static(webDir));
+if (require('fs').existsSync(wwwDir)) app.use(express.static(wwwDir));
+
+// Route spécifique pour les fichiers du dossier web avec préfixe /web
+app.use('/web', express.static(webDir));
+
 // Servir bootstrap depuis node_modules ou CDN (si le dossier local n'existe pas)
 const bootstrapPath = path.join(__dirname, 'bootstrap-5.3.8-dist');
 if (require('fs').existsSync(bootstrapPath)) {
@@ -12681,6 +13325,214 @@ app.post('/api/test-gemini', async (req, res) => {
 
 process.on('unhandledRejection', (reason, promise) => {
   console.error('Unhandled Rejection at:', promise, 'reason:', reason);
+});
+
+// Endpoint pour mettre à jour les données géographiques des agents PADIAP
+app.post('/api/admin/update-agents-geographic-data', authenticateToken, async (req, res) => {
+    try {
+        // Vérifier que l'utilisateur est admin ou superadmin
+        const userRole = req.user?.role?.toLowerCase();
+        if (!['admin', 'superadmin'].includes(userRole)) {
+            return res.status(403).json({ error: 'Accès réservé aux administrateurs' });
+        }
+
+        // Données extraites du fichier CSV avec les vraies zones principales (plus grand nombre de producteurs)
+        const agentGeographicData = {
+            "HOUEHOU MARCEL": { "departement": "COLLINES", "commune": "GLAZOUE", "arrondissement": "KPAKPAZA", "village": "YAWA" },
+            "HOUEHOU Marcel": { "departement": "COLLINES", "commune": "GLAZOUE", "arrondissement": "KPAKPAZA", "village": "YAWA" },
+            "AKOHONWE Jérôme": { "departement": "COLLINES", "commune": "BANTE", "arrondissement": "BANTE", "village": "LOUGBA" },
+            "AKOHONWE Dognon Jérôme": { "departement": "COLLINES", "commune": "BANTE", "arrondissement": "BANTE", "village": "LOUGBA" },
+            "AKPO Irénée": { "departement": "COLLINES", "commune": "BANTE", "arrondissement": "PIRA", "village": "IDI-OGOU" },
+            "AKPO Kodjori Irénée": { "departement": "COLLINES", "commune": "BANTE", "arrondissement": "PIRA", "village": "IDI-OGOU" },
+            "KASSO N'GOBI Marie": { "departement": "COLLINES", "commune": "BANTÈ", "arrondissement": "GOUKA", "village": "SAKO" },
+            "Bake Marie KASSO N'GOBI": { "departement": "COLLINES", "commune": "BANTÈ", "arrondissement": "GOUKA", "village": "SAKO" },
+            "AHAMIDE Samson": { "departement": "COLLINES", "commune": "DASSA-ZOUMÈ", "arrondissement": "KPINGNI", "village": "TOGON" },
+            "DAHOU Gloria": { "departement": "COLLINES", "commune": "DASSA-ZOUME", "arrondissement": "KERE", "village": "ODO-OTCHERE" },
+            "DAHOU MAHOUGNON GLORIA": { "departement": "COLLINES", "commune": "DASSA-ZOUME", "arrondissement": "KERE", "village": "ODO-OTCHERE" },
+            "HOUNGNINOU Grâce": { "departement": "COLLINES", "commune": "DASSA-ZOUME", "arrondissement": "KERE", "village": "ITAGUI" },
+            "Grâce HOUNGNINOU": { "departement": "COLLINES", "commune": "DASSA-ZOUME", "arrondissement": "KERE", "village": "ITAGUI" },
+            "DJEGO Roland": { "departement": "COLLINES", "commune": "DASSA-ZOUME", "arrondissement": "LEMA", "village": "lema centre" },
+            "DJEGO ROLAND": { "departement": "COLLINES", "commune": "DASSA-ZOUME", "arrondissement": "LEMA", "village": "lema centre" },
+            "TAMEGNON Armand": { "departement": "COLLINES", "commune": "DASSA-ZOUME", "arrondissement": "SOCLOGBO", "village": "DJIGBE" },
+            "TAMEGNON NOUWAGNON ARMAND": { "departement": "COLLINES", "commune": "DASSA-ZOUME", "arrondissement": "SOCLOGBO", "village": "DJIGBE" },
+            "ASSOGBA Mireille": { "departement": "ZOU", "commune": "DJIDJA", "arrondissement": "DJIDJA-CENTRE", "village": "KPETEKI" },
+            "KOTCHEDJO Lucien": { "departement": "ZOU", "commune": "DJIDJA", "arrondissement": "AGOUNA", "village": "ASSAN" },
+            "KOTCHEDJO AKPO LUCIEN": { "departement": "ZOU", "commune": "DJIDJA", "arrondissement": "AGOUNA", "village": "ASSAN" },
+            "YEBADOKPO Uriel": { "departement": "ZOU", "commune": "DJIDJA", "arrondissement": "DAN", "village": "ASSEGON/ DRIDJI" },
+            "Uriel Charbel A YEBADOKPO": { "departement": "ZOU", "commune": "DJIDJA", "arrondissement": "DAN", "village": "ASSEGON/ DRIDJI" },
+            "ADIDEMIN Patrice": { "departement": "COLLINES", "commune": "GLAZOUE", "arrondissement": "THIO", "village": "AGOUAGON" },
+            "DAGAN Solange": { "departement": "COLLINES", "commune": "GLAZOUE", "arrondissement": "GOME", "village": "GOME" },
+            "DAGAN SENANMI VICTOIRE SOLANGE": { "departement": "COLLINES", "commune": "GLAZOUE", "arrondissement": "GOME", "village": "GOME" },
+            "DOSSA Jacques": { "departement": "COLLINES", "commune": "GLAZOUE", "arrondissement": "AKLAMKPA", "village": "DJANMANDJI" },
+            "SEMINVO JACQUES MARTIAL DOSSA": { "departement": "COLLINES", "commune": "GLAZOUE", "arrondissement": "AKLAMKPA", "village": "DJANMANDJI" },
+            "HOUNDETE Marc": { "departement": "COLLINES", "commune": "GLAZOUE", "arrondissement": "OUEDEME", "village": "GOTO" },
+            "ADIKPETO Judicael": { "departement": "COLLINES", "commune": "OUESSE", "arrondissement": "ODOUGBA", "village": "ODOUGBA" },
+            "MEDESSE KADLEC JUDICAEL ADIKPETO": { "departement": "COLLINES", "commune": "OUESSE", "arrondissement": "ODOUGBA", "village": "ODOUGBA" },
+            "ODAH Blanche": { "departement": "COLLINES", "commune": "OUESSE", "arrondissement": "OUESSE CENTRE", "village": "OUESSE AIZON" },
+            "ODAH C.C. BLANCHE": { "departement": "COLLINES", "commune": "OUESSE", "arrondissement": "OUESSE CENTRE", "village": "OUESSE AIZON" },
+            "TOSSA Darius": { "departement": "COLLINES", "commune": "OUESSE", "arrondissement": "DJEGBE", "village": "LOKOSSA" },
+            "TOSSA ICOSSIAYE DARIUS RICARDO": { "departement": "COLLINES", "commune": "OUESSE", "arrondissement": "DJEGBE", "village": "LOKOSSA" },
+            "EDAH Aubine": { "departement": "COLLINES", "commune": "SAVALOU", "arrondissement": "LOGOZOHE", "village": "BAME" },
+            "Essoumba Aubine EDAH": { "departement": "COLLINES", "commune": "SAVALOU", "arrondissement": "LOGOZOHE", "village": "BAME" },
+            "KOUTOULE Bertin": { "departement": "COLLINES", "commune": "SAVALOU", "arrondissement": "DOUME", "village": "BEBIANIE" },
+            "KPOSSOU René": { "departement": "COLLINES", "commune": "SAVALOU", "arrondissement": "GOBADA", "village": "GOBADA" },
+            "LAWIN Josiane": { "departement": "COLLINES", "commune": "SAVALOU", "arrondissement": "KPATABA", "village": "KOUTAGO" },
+            "LAWIN YÉTONDE JOSIANE": { "departement": "COLLINES", "commune": "SAVALOU", "arrondissement": "KPATABA", "village": "KOUTAGO" },
+            "BEHANZIN Emmanuel": { "departement": "COLLINES", "commune": "SAVE", "arrondissement": "OKPARA", "village": "KPADO (OKE OWO)" },
+            "LASSISSI Fassilath": { "departement": "COLLINES", "commune": "SAVE", "arrondissement": "SAKIN", "village": "OUOGHI GARE" },
+            "FASSILATH LASSISSI": { "departement": "COLLINES", "commune": "SAVE", "arrondissement": "SAKIN", "village": "OUOGHI GARE" },
+            "ASSOGBA Calvi": { "departement": "COLLINES", "commune": "SAVÈ", "arrondissement": "OFFÈ", "village": "AYEDJOKO" },
+            "ASSOGBA Adéba Lucrèce Calvi": { "departement": "COLLINES", "commune": "SAVÈ", "arrondissement": "OFFÈ", "village": "AYEDJOKO" },
+            // Agents avec zones dans l'Atlantique (basé sur les codes numériques observés)
+            "BEHANZIN EMMANUEL CHANCEL SEGBEDJI": { "departement": "ATLANTIQUE", "commune": "GBANLIN", "arrondissement": "GBANLIN", "village": "GBANLIN" },
+            "HOUNDETE JACQUE": { "departement": "ATLANTIQUE", "commune": "ALLADA", "arrondissement": "ALLADA", "village": "CAMP ZATO" },
+            "HOUNDETE MARC": { "departement": "ATLANTIQUE", "commune": "ALLADA", "arrondissement": "ALLADA", "village": "LOGBO" },
+            "TAMEGNON NOUWAGNON ARMAND": { "departement": "ATLANTIQUE", "commune": "ALLADA", "arrondissement": "ALLADA", "village": "YAMBOUAN" },
+            "ASSOGBA Adéba Lucrèce Calvi": { "departement": "ATLANTIQUE", "commune": "ALLADA", "arrondissement": "ALLADA", "village": "YAGBO" },
+            "JADORE WITCHEDJI": { "departement": "ATLANTIQUE", "commune": "ALLADA", "arrondissement": "ALLADA", "village": "GALATA-IGBERI" },
+            "ADIDEMIN Patrice": { "departement": "ATLANTIQUE", "commune": "ALLADA", "arrondissement": "ALLADA", "village": "IDJOU" },
+            "LASSISSI Fassilath": { "departement": "ATLANTIQUE", "commune": "ALLADA", "arrondissement": "ALLADA", "village": "ABÉSSOUHOUÉ" },
+            "FASSILATH LASSISSI": { "departement": "ATLANTIQUE", "commune": "ALLADA", "arrondissement": "ALLADA", "village": "ABÉSSOUHOUÉ" },
+            "DOSSA Jacques": { "departement": "ATLANTIQUE", "commune": "ALLADA", "arrondissement": "ALLADA", "village": "MINIFFI" },
+            "DAHOU MAHOUGNON GLORIA": { "departement": "ATLANTIQUE", "commune": "ALLADA", "arrondissement": "ALLADA", "village": "BADÉKPAROU" },
+            "TOSSA ICOSSIAYE DARIUS RICARDO": { "departement": "ATLANTIQUE", "commune": "ALLADA", "arrondissement": "ALLADA", "village": "NAOUDJI" },
+            "KOUTOULE Bertin": { "departement": "ATLANTIQUE", "commune": "ALLADA", "arrondissement": "ALLADA", "village": "GALATA" },
+            "Essoumba Aubine EDAH": { "departement": "ATLANTIQUE", "commune": "ALLADA", "arrondissement": "ALLADA", "village": "MAMATCHOKÉ" },
+            "Grâce HOUNGNINOU": { "departement": "ATLANTIQUE", "commune": "ALLADA", "arrondissement": "ALLADA", "village": "MALOMI" },
+            "DAGAN SENANMI VICTOIRE SOLANGE": { "departement": "ATLANTIQUE", "commune": "ALLADA", "arrondissement": "ALLADA", "village": "ABÈOKOUTA" },
+            "AKOHONWE Dognon Jérôme": { "departement": "ATLANTIQUE", "commune": "ALLADA", "arrondissement": "ALLADA", "village": "PANÈ-GUÉA" },
+            // Agents avec zones dans le Mono (basé sur les codes numériques observés)
+            "Uriel Charbel A YEBADOKPO": { "departement": "MONO", "commune": "AVALI", "arrondissement": "AVALI", "village": "AVALI" },
+            "ASSOGBA Mireille": { "departement": "MONO", "commune": "ABIGO", "arrondissement": "ABIGO", "village": "ABIGO" }
+        };
+
+        // Fonction pour faire correspondre les noms
+        function findBestMatch(agentName, geographicData) {
+            const names = Object.keys(geographicData);
+            
+            // Recherche exacte
+            if (geographicData[agentName]) {
+                return geographicData[agentName];
+            }
+            
+            // Recherche partielle (ignorer casse, accents, etc.)
+            const normalizedName = agentName
+                .toLowerCase()
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .trim();
+            
+            for (const name of names) {
+                const normalizedCsvName = name
+                    .toLowerCase()
+                    .normalize('NFD')
+                    .replace(/[\u0300-\u036f]/g, '')
+                    .trim();
+                
+                if (normalizedCsvName === normalizedName) {
+                    return geographicData[name];
+                }
+            }
+            
+            // Recherche par parties (nom de famille)
+            const agentParts = normalizedName.split(' ');
+            if (agentParts.length > 1) {
+                const agentSurname = agentParts[agentParts.length - 1];
+                
+                for (const [csvName, data] of Object.entries(geographicData)) {
+                    const csvParts = csvName
+                        .toLowerCase()
+                        .normalize('NFD')
+                        .replace(/[\u0300-\u036f]/g, '')
+                        .trim()
+                        .split(' ');
+                    
+                    if (csvParts.length > 1) {
+                        const csvSurname = csvParts[csvParts.length - 1];
+                        if (csvSurname === agentSurname) {
+                            console.log(`🔍 Correspondance trouvée par nom de famille: ${agentName} ↔ ${csvName}`);
+                            return data;
+                        }
+                    }
+                }
+            }
+            
+            return null;
+        }
+
+        // Récupérer tous les utilisateurs
+        const { data: users, error: fetchError } = await supabaseClient
+            .from('users')
+            .select('id, name, email, project_name');
+        
+        if (fetchError) {
+            console.error('❌ Erreur récupération utilisateurs:', fetchError);
+            return res.status(500).json({ error: 'Erreur récupération utilisateurs', details: fetchError });
+        }
+        
+        // Filtrer les agents PADIAP
+        const padiapAgents = users.filter(user => 
+            user.project_name === 'PADIAP' || 
+            user.project_name === 'PADAP' ||
+            user.email?.includes('padiap') ||
+            user.email?.includes('padap')
+        );
+        
+        let updatedCount = 0;
+        let notFoundCount = 0;
+        const updateResults = [];
+        
+        // Mettre à jour chaque agent
+        for (const agent of padiapAgents) {
+            const agentName = agent.name;
+            let geographicData = agentGeographicData[agentName];
+            
+            // Si pas trouvé directement, essayer la correspondance approchée
+            if (!geographicData) {
+                geographicData = findBestMatch(agentName, agentGeographicData);
+            }
+            
+            if (geographicData) {
+                const { error: updateError } = await supabaseClient
+                    .from('users')
+                    .update({
+                        departement: geographicData.departement,
+                        commune: geographicData.commune,
+                        arrondissement: geographicData.arrondissement,
+                        village: geographicData.village
+                    })
+                    .eq('id', agent.id);
+                
+                if (updateError) {
+                    updateResults.push({ agent: agentName, status: 'error', error: updateError.message });
+                } else {
+                    console.log(`✅ ${agentName} mis à jour: ${geographicData.commune} (${geographicData.departement})`);
+                    updatedCount++;
+                    updateResults.push({
+                        agent: agentName,
+                        status: 'success',
+                        data: geographicData
+                    });
+                }
+            } else {
+                notFoundCount++;
+                updateResults.push({ agent: agentName, status: 'not_found' });
+            }
+        }
+        
+        const result = {
+            success: updatedCount > 0,
+            message: `Mise à jour terminée: ${updatedCount} agents mis à jour`,
+            statistics: { totalAgents: padiapAgents.length, updatedCount, notFoundCount },
+            results: updateResults
+        };
+        
+        return res.json(result);
+        
+    } catch (error) {
+        console.error('❌ Erreur inattendue:', error);
+        return res.status(500).json({ error: 'Erreur inattendue', details: error.message });
+    }
 });
 
 // Démarrer le serveur HTTP

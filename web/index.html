@@ -660,6 +660,10 @@
           <i class="fas fa-cog"></i>
           <span>Admin</span>
         </a>
+        <a href="/planning-consolidated.html" class="navbar-link supervisor-only" id="planning-consolidated-link" style="display: none;">
+          <i class="fas fa-calendar-week"></i>
+          <span>Planning Consolidé</span>
+        </a>
         <a href="#" class="navbar-link" id="clear-cache-link">
           <i class="fas fa-trash-alt"></i>
           <span>Vider Cache</span>
@@ -1318,6 +1322,42 @@
         // Variables globales pour les données de l'agent
         let currentUser = null;
         let agentMetrics = null;
+
+        // Vérifier les permissions de l'utilisateur et afficher les boutons superviseurs
+        async function checkUserPermissions() {
+            try {
+                const token = localStorage.getItem('jwt');
+                if (!token) return;
+                
+                const response = await fetch('/api/profile', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    const user = data.user || data;
+                    const role = (user.role || '').toLowerCase();
+                    
+                    // Afficher les boutons de planification consolidée uniquement pour les superviseurs et admins
+                    if (['admin', 'supervisor', 'superviseur', 'superadmin'].includes(role)) {
+                        const supervisorButtons = document.querySelectorAll('.supervisor-only');
+                        supervisorButtons.forEach(button => {
+                            button.style.display = 'inline-flex';
+                        });
+                        console.log('✅ Boutons de planification consolidée affichés pour:', user.role);
+                    }
+                }
+            } catch (error) {
+                console.error('❌ Erreur vérification permissions:', error);
+            }
+        }
+
+        // Appeler la vérification des permissions au chargement
+        document.addEventListener('DOMContentLoaded', () => {
+            checkUserPermissions();
+        });
 
         // Images défilantes automatiques simplifiées
         let currentSlide = 0;
