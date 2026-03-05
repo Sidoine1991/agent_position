@@ -229,7 +229,29 @@ async function checkUserPermissions() {
     }
 }
 
-async function loadProjects() {
+// Initialiser les écouteurs d'événements
+function initializeEventListeners() {
+    // Écouter les changements de projet pour mettre à jour le titre
+    const projectFilter = document.getElementById('projectFilter');
+    if (projectFilter) {
+        projectFilter.addEventListener('change', updatePlanningTitle);
+    }
+    
+    // Écouter les changements de dates pour mettre à jour le titre
+    const startDate = document.getElementById('startDate');
+    const endDate = document.getElementById('endDate');
+    if (startDate) startDate.addEventListener('change', updatePlanningTitle);
+    if (endDate) endDate.addEventListener('change', updatePlanningTitle);
+}
+
+// Appeler l'initialisation au chargement de la page
+document.addEventListener('DOMContentLoaded', function() {
+    initializeEventListeners();
+    loadProjects();
+    updatePlanningTitle(); // Initialiser le titre au chargement
+});
+
+function loadProjects() {
     try {
         console.log('🔄 loadProjects() appelée, projectsLoaded:', projectsLoaded);
         
@@ -1851,6 +1873,9 @@ async function generateConsolidatedPlanning() {
         // Générer le diagramme de Gantt
         generateGanttChart();
         
+        // Mettre à jour le titre dynamique
+        updatePlanningTitle();
+        
         // Afficher les résultats
         document.getElementById('statsCard').style.display = 'block';
         document.getElementById('ganttContainer').style.display = 'block';
@@ -1876,6 +1901,53 @@ function updateStatistics() {
     document.getElementById('totalActivitiesCount').textContent = totalActivities;
     document.getElementById('periodDaysCount').textContent = periodDays;
     document.getElementById('projectsCount').textContent = projects.length;
+}
+
+function updatePlanningTitle() {
+    const projectSelect = document.getElementById('projectFilter');
+    const startDate = document.getElementById('startDate').value;
+    const endDate = document.getElementById('endDate').value;
+    
+    const projectName = projectSelect.value || 'Tous projets';
+    const projectNameElement = document.getElementById('projectName');
+    const dateRangeElement = document.getElementById('dateRange');
+    const agentCountElement = document.getElementById('agentCount');
+    const currentDateTimeElement = document.getElementById('currentDateTime');
+    
+    // Mettre à jour le nom du projet avec style
+    if (projectName === 'Tous projets') {
+        projectNameElement.innerHTML = '<span class="text-secondary">Tous Projets</span>';
+    } else {
+        projectNameElement.innerHTML = `<span class="text-primary fw-bold">${projectName}</span>`;
+    }
+    
+    // Mettre à jour la période
+    if (startDate && endDate) {
+        const start = new Date(startDate).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+        const end = new Date(endDate).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+        dateRangeElement.textContent = `Du ${start} au ${end}`;
+    } else {
+        dateRangeElement.textContent = 'Période non définie';
+    }
+    
+    // Mettre à jour le nombre d'agents
+    if (consolidatedPlanning && consolidatedPlanning.length > 0) {
+        agentCountElement.textContent = `${consolidatedPlanning.length} agents`;
+        agentCountElement.className = 'badge bg-success ms-2';
+    } else {
+        agentCountElement.textContent = '0 agent';
+        agentCountElement.className = 'badge bg-secondary ms-2';
+    }
+    
+    // Mettre à jour l'heure de génération
+    const now = new Date();
+    currentDateTimeElement.textContent = now.toLocaleString('fr-FR', { 
+        day: '2-digit', 
+        month: '2-digit', 
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+    });
 }
 
 function generateGanttChart() {
@@ -2027,6 +2099,8 @@ async function exportToHTML() {
         
         const startDate = new Date(document.getElementById('startDate').value);
         const endDate = new Date(document.getElementById('endDate').value);
+        const projectSelect = document.getElementById('projectFilter');
+        const projectName = projectSelect.value || 'Tous Projets';
         
         // Créer le contenu HTML
         let htmlContent = `
@@ -2035,7 +2109,7 @@ async function exportToHTML() {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Planning Consolidé - ${formatDate(startDate)} au ${formatDate(endDate)}</title>
+    <title>Planning Consolidé ${projectName} - ${formatDate(startDate)} au ${formatDate(endDate)}</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <style>
@@ -2070,6 +2144,23 @@ async function exportToHTML() {
             font-weight: bold;
             padding: 4px;
         }
+        .report-header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 2rem;
+            text-align: center;
+            margin-bottom: 2rem;
+            border-radius: 8px;
+        }
+        .report-title {
+            font-size: 2rem;
+            font-weight: bold;
+            margin-bottom: 0.5rem;
+        }
+        .report-subtitle {
+            font-size: 1.1rem;
+            opacity: 0.9;
+        }
         @media print {
             body { font-size: 10px; }
             .no-print { display: none; }
@@ -2078,11 +2169,16 @@ async function exportToHTML() {
 </head>
 <body>
     <div class="container-fluid">
-        <div class="row mb-3">
-            <div class="col-12">
-                <h2 class="text-center mb-2">Planning Consolidé PADIAP</h2>
-                <p class="text-center">Du ${formatDate(startDate)} au ${formatDate(endDate)}</p>
-                <p class="text-center text-muted">Généré le ${new Date().toLocaleString('fr-FR')}</p>
+        <div class="report-header">
+            <div class="report-title">
+                <i class="fas fa-calendar-alt me-2"></i>
+                Planning Consolidé ${projectName}
+            </div>
+            <div class="report-subtitle">
+                Du ${formatDate(startDate)} au ${formatDate(endDate)}
+            </div>
+            <div class="report-subtitle">
+                <small>Généré le ${new Date().toLocaleString('fr-FR')}</small>
             </div>
         </div>
         
