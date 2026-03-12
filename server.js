@@ -1087,11 +1087,13 @@ app.get('/api/planifications/consolidated', authenticateToken, authenticateSuper
     
     console.log(`✅ ${planifications.length} planifications consolidées récupérées (toutes pages)`);
     
-    // Transformer les données pour utiliser les descriptions et informations de base
+    // Transformer les données pour utiliser la même description que le planning individuel
+    // -> description_activite est la source de vérité tapée par l'agent
     const transformedPlanifications = planifications.map(planif => ({
       ...planif,
-      activity_name: planif.activity_description || planif.activity || 'Activité',
-      note: planif.note || planif.observations || planif.description || '',
+      activity_name: planif.description_activite || planif.activity_description || planif.activity || 'Activité',
+      // On garde les notes éventuelles mais la description principale vient de description_activite
+      note: planif.note || planif.observations || '',
       // Les informations de l'agent seront ajoutées côté frontend
     }));
     
@@ -1113,28 +1115,96 @@ app.get('/api/planifications/consolidated', authenticateToken, authenticateSuper
   }
 });
 
-// Liste de tous les agents du projet (planification consolidée). Parcourt toutes les pages.
+// Liste des agents qui ont AU MOINS une planification sur la période + projet donnés
+// (planification consolidée). Parcourt toutes les pages.
 // Les noms de lieux (département, commune, arrondissement, village) sont résolus via les tables Supabase.
 app.get('/api/planifications/agents', authenticateToken, authenticateSupervisorOrAdmin, async (req, res) => {
   try {
     const { from, to, project } = req.query;
+
     if (!from || !to || !project) {
       return res.status(400).json({
         success: false,
         error: 'Paramètres from, to et project sont requis'
       });
     }
-    // 1) Tous les utilisateurs du projet (API parcourt toutes les pages)
+
     const projectTrim = String(project).trim();
+    console.log('📅 /api/planifications/agents appelé avec', { from, to, project: projectTrim });
+
+    // 1) Récupérer toutes les planifications sur la période
+    let plansQuery = supabaseClient
+      .from('planifications')
+      .select('user_id, project_name, date');
+
+    plansQuery = plansQuery
+      .gte('date', from)
+      .lte('date', to);
+
+    // Filtrage souple par projet : on garde aussi les lignes où project_name est vide/N/A,
+    // le filtrage final se fera en combinant avec le projet de l'agent.
+    if (projectTrim) {
+      plansQuery = plansQuery.or(
+        `project_name.ilike.%${projectTrim}%,project_name.is.null,project_name.eq.N/A,project_name.eq.`
+      );
+    }
+
+    const allPlans = await fetchAllPages(plansQuery);
+    console.log(`📊 /api/planifications/agents: ${allPlans.length} lignes de planification trouvées sur la période`);
+
+    if (!allPlans || allPlans.length === 0) {
+      return res.json({ success: true, data: [], count: 0 });
+    }
+
+    // 2) Récupérer les agents correspondants (utilisateurs) pour ces user_id
+    const userIds = [...new Set(allPlans.map(p => p.user_id).filter(id => !!id))];
+    if (userIds.length === 0) {
+      return res.json({ success: true, data: [], count: 0 });
+    }
+
     let usersQuery = supabaseClient
       .from('users')
       .select('*')
-      .ilike('project_name', '%' + projectTrim + '%');
-    const users = await fetchAllPages(usersQuery);
-    // 2) Résolution des noms de lieux (département, commune, arrondissement, village) via tables Supabase
+      .in('id', userIds);
+
+    const { data: users, error: usersError } = await usersQuery;
+    if (usersError) {
+      throw usersError;
+    }
+
+    if (!users || users.length === 0) {
+      return res.json({ success: true, data: [], count: 0 });
+    }
+
+    // 3) Filtrage avancé par projet :
+    // - garder les agents dont project_name contient le projet
+    // - OU qui ont au moins une planification dont project_name contient le projet
+    const lowerProject = projectTrim.toLowerCase();
+
+    // indexer les planifs par agent
+    const plansByUser = allPlans.reduce((acc, plan) => {
+      if (!plan.user_id) return acc;
+      if (!acc[plan.user_id]) acc[plan.user_id] = [];
+      acc[plan.user_id].push(plan);
+      return acc;
+    }, {});
+
+    const filteredUsers = users.filter(user => {
+      const userProject = (user.project_name || '').toLowerCase();
+      if (userProject.includes(lowerProject)) return true;
+
+      const userPlans = plansByUser[user.id] || [];
+      return userPlans.some(p => (p.project_name || '').toLowerCase().includes(lowerProject));
+    });
+
+    // 4) Résolution des noms de lieux (département, commune, arrondissement, village) via tables Supabase
     const geoMaps = await getGeoMaps();
-    const transformedUsers = users.map(user => resolveGeoNames(user, geoMaps));
-    console.log(`✅ /api/planifications/agents: ${transformedUsers.length} agents (projet "${project}") (${from} → ${to})`);
+    const transformedUsers = filteredUsers.map(user => resolveGeoNames(user, geoMaps));
+
+    console.log(
+      `✅ /api/planifications/agents: ${transformedUsers.length} agents conservés pour le projet "${projectTrim}" (${from} → ${to})`
+    );
+
     res.json({ success: true, data: transformedUsers, count: transformedUsers.length });
   } catch (error) {
     console.error('❌ Erreur /api/planifications/agents:', error);
@@ -1395,17 +1465,64 @@ app.get('/api/planifications', authenticateToken, async (req, res) => {
     if (from) query = query.gte('date', from);
     if (to) query = query.lte('date', to);
     if (agent_id) query = query.eq('user_id', agent_id);
-    if (project_name) query = query.eq('project_name', project_name);
+    
+    // Si un projet est spécifié, utiliser une logique plus flexible
+    if (project_name) {
+      console.log('🎯 Filtre par projet demandé:', project_name);
+      // Récupérer les planifications avec project_name vide/N/A OU qui correspondent grossièrement.
+      // Le filtrage précis (insensible à la casse, tolérant aux variantes) sera fait ensuite en JS.
+      query = query.or(`project_name.ilike.%${project_name}%,project_name.is.null,project_name.eq.N/A,project_name.eq.`);
+    }
 
     // Utiliser la pagination complète pour récupérer toutes les planifications
     console.log('🔄 Récupération de toutes les planifications avec pagination...');
     const allPlanifications = await fetchAllPages(query);
     
-    // Transformer les données pour inclure les notes dans les activités
-    const transformedPlanifications = allPlanifications.map(planif => ({
+    // Si un projet est spécifié, filtrer manuellement en utilisant le projet de l'agent
+    let filteredPlanifications = allPlanifications;
+    if (project_name && allPlanifications.length > 0) {
+      console.log('🔍 Filtrage avancé par projet avec fallback sur projet de l\'agent...');
+
+      const lowerProject = String(project_name).toLowerCase().trim();
+      
+      // Récupérer les informations des agents concernés
+      const userIds = [...new Set(allPlanifications.map(p => p.user_id))];
+      const { data: agents, error: agentsError } = await supabaseClient
+        .from('users')
+        .select('id, project_name')
+        .in('id', userIds);
+      
+      if (!agentsError && agents) {
+        const agentMap = agents.reduce((map, agent) => {
+          map[agent.id] = agent.project_name;
+          return map;
+        }, {});
+        
+        // Filtrer les planifications
+        filteredPlanifications = allPlanifications.filter(planif => {
+          const planifProject = (planif.project_name || '').toLowerCase();
+          const agentProject = (agentMap[planif.user_id] || '').toLowerCase();
+
+          // Garder si le projet de la planification contient le filtre (insensible à la casse)
+          if (planifProject.includes(lowerProject)) return true;
+
+          // Garder si le projet de l'agent contient le filtre (pour les planifications avec project_name N/A)
+          if (agentProject.includes(lowerProject)) return true;
+
+          return false;
+        });
+        
+        console.log(`📊 ${filteredPlanifications.length}/${allPlanifications.length} planifications conservées après filtrage avancé`);
+      }
+    }
+    
+    // Transformer les données pour utiliser la même description que le planning individuel
+    // → description_activite est la source saisie par l'agent
+    const transformedPlanifications = filteredPlanifications.map(planif => ({
       ...planif,
-      activity_name: planif.activity_description || planif.activity || 'Activité',
-      note: planif.note || planif.observations || planif.description || '',
+      activity_name: planif.description_activite || planif.activity_description || planif.activity || 'Activité',
+      // On garde éventuellement les notes complémentaires, mais pas la description du suivi d'activités
+      note: planif.note || planif.observations || '',
     }));
     
     console.log(`✅ ${transformedPlanifications.length} planifications récupérées (toutes pages)`);

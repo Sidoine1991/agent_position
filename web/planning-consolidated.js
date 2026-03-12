@@ -1804,9 +1804,14 @@ async function generateConsolidatedPlanning() {
         const endDate = document.getElementById('endDate').value;
         const periodType = document.getElementById('periodType').value;
         
+        console.log('🔄 Génération planning consolidé', { 
+            agentsCount: selectedAgents.length, 
+            startDate, 
+            endDate, 
+            periodType 
+        });
+        
         // Récupérer les planifications pour chaque agent sélectionné
-        // Utiliser le paramètre "agent_id" attendu par l'API et, si possible,
-        // filtrer également par projet pour éviter de mélanger plusieurs projets.
         const currentProject = document.getElementById('projectFilter')?.value || '';
         const planningPromises = selectedAgents.map(async agent => {
             const params = new URLSearchParams();
@@ -1814,10 +1819,12 @@ async function generateConsolidatedPlanning() {
             params.append('from', startDate);
             params.append('to', endDate);
             
-            // Si un projet est sélectionné (ex: PADIAP), filtrer aussi côté API
+            // Si un projet est sélectionné, filtrer aussi côté API
             if (currentProject) {
                 params.append('project_name', currentProject);
             }
+
+            console.log(`🔍 Recherche planifications pour ${agent.name} (ID: ${agent.id})`);
 
             const response = await fetch(`/api/planifications?${params.toString()}`, {
                 headers: {
@@ -1827,20 +1834,83 @@ async function generateConsolidatedPlanning() {
             
             if (response.ok) {
                 const planifications = await response.json();
+                const planifsArray = Array.isArray(planifications) ? planifications : [];
+                
+                console.log(`📊 ${planifsArray.length} planifications trouvées pour ${agent.name}`);
+                
+                // Afficher un avertissement si l'agent n'a pas de planifications
+                if (planifsArray.length === 0) {
+                    console.log(`⚠️ Aucune planification trouvée pour ${agent.name} dans la période ${startDate} → ${endDate}`);
+                }
+
+                // Calculer le nombre total d'heures planifiées pour cet agent sur la période
+                const totalHours = planifsArray.reduce((sum, p) => {
+                    const startTime = p.planned_start_time || p.start_time || p.heure_debut || null;
+                    const endTime = p.planned_end_time || p.end_time || p.heure_fin || null;
+                    
+                    if (!startTime || !endTime) return sum;
+                    
+                    const [sh, sm] = String(startTime).split(':').map(Number);
+                    const [eh, em] = String(endTime).split(':').map(Number);
+                    if (isNaN(sh) || isNaN(sm) || isNaN(eh) || isNaN(em)) return sum;
+                    
+                    const startMinutes = sh * 60 + sm;
+                    const endMinutes = eh * 60 + em;
+                    const diffMinutes = Math.max(0, endMinutes - startMinutes);
+                    
+                    return sum + diffMinutes / 60;
+                }, 0);
+                
                 return {
                     agent: agent,
-                    planifications: Array.isArray(planifications) ? planifications : []
+                    planifications: planifsArray,
+                    totalHours: totalHours
+                };
+            } else {
+                console.error(`❌ Erreur récupération planifications pour ${agent.name}:`, response.status);
+                return {
+                    agent: agent,
+                    planifications: [],
+                    totalHours: 0
                 };
             }
-            
-            return {
-                agent: agent,
-                planifications: []
-            };
         });
         
         const results = await Promise.all(planningPromises);
         consolidatedPlanning = results;
+        
+        // Analyser les résultats et afficher des statistiques
+        const agentsAvecPlanifs = results.filter(r => r.planifications.length > 0).length;
+        const agentsSansPlanifs = results.filter(r => r.planifications.length === 0).length;
+        const totalPlanifs = results.reduce((sum, r) => sum + r.planifications.length, 0);
+        const totalHoursAllAgents = results.reduce((sum, r) => sum + (r.totalHours || 0), 0);
+        
+        console.log(`📋 Résultats: ${agentsAvecPlanifs} agents avec planifications, ${agentsSansPlanifs} sans, ${totalPlanifs} planifications totales, ${totalHoursAllAgents.toFixed(1)}h planifiées`);
+        
+        // Afficher un message informatif si des agents n'ont pas de planifications
+        if (agentsSansPlanifs > 0) {
+            const agentsSansNoms = results
+                .filter(r => r.planifications.length === 0)
+                .map(r => r.agent.name)
+                .join(', ');
+            
+            console.log(`⚠️ Agents sans planifications: ${agentsSansNoms}`);
+            
+            // Optionnel: afficher une notification à l'utilisateur
+            const notification = document.createElement('div');
+            notification.className = 'alert alert-warning alert-dismissible fade show';
+            notification.innerHTML = `
+                <strong><i class="fas fa-exclamation-triangle me-2"></i>Information:</strong> 
+                ${agentsSansPlanifs} agent(s) n'ont pas de planifications pour cette période: 
+                <em>${agentsSansNoms}</em>. 
+                Vérifiez qu'ils ont bien créé leurs planifications individuelles.
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            `;
+            
+            // Insérer la notification avant le conteneur Gantt
+            const ganttContainer = document.getElementById('ganttContainer');
+            ganttContainer.parentNode.insertBefore(notification, ganttContainer);
+        }
         
         // Mettre à jour les statistiques
         updateStatistics();
@@ -1856,11 +1926,11 @@ async function generateConsolidatedPlanning() {
         document.getElementById('ganttContainer').style.display = 'block';
         document.getElementById('exportButtons').style.display = 'block';
         
-        console.log(`✅ Planning consolidé généré pour ${selectedAgents.length} agents`);
+        console.log(`✅ Planning consolidé généré pour ${selectedAgents.length} agents (${agentsAvecPlanifs} avec données)`);
         
     } catch (error) {
         console.error('❌ Erreur génération planning:', error);
-        alert('⚠️ Erreur lors de la génération du planning consolidé');
+        alert('⚠️ Erreur lors de la génération du planning consolidé: ' + error.message);
     } finally {
         showLoading(false);
     }
@@ -1868,6 +1938,7 @@ async function generateConsolidatedPlanning() {
 
 function updateStatistics() {
     const totalActivities = consolidatedPlanning.reduce((sum, p) => sum + p.planifications.length, 0);
+    const totalHours = consolidatedPlanning.reduce((sum, p) => sum + (p.totalHours || 0), 0);
     const startDate = new Date(document.getElementById('startDate').value);
     const endDate = new Date(document.getElementById('endDate').value);
     const periodDays = Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24)) + 1;
@@ -1876,6 +1947,35 @@ function updateStatistics() {
     document.getElementById('totalActivitiesCount').textContent = totalActivities;
     document.getElementById('periodDaysCount').textContent = periodDays;
     document.getElementById('projectsCount').textContent = projects.length;
+
+    const totalHoursElement = document.getElementById('totalHoursCount');
+    const maxAgentElement = document.getElementById('maxHoursAgent');
+    const minAgentElement = document.getElementById('minHoursAgent');
+
+    if (totalHoursElement) {
+        totalHoursElement.textContent = `${totalHours.toFixed(1)}h`;
+    }
+
+    // Déterminer l'agent qui a le plus et le moins planifié (sur ceux qui ont des heures > 0)
+    const agentsWithHours = consolidatedPlanning.filter(p => (p.totalHours || 0) > 0);
+    if (agentsWithHours.length > 0 && maxAgentElement && minAgentElement) {
+        let maxAgent = agentsWithHours[0];
+        let minAgent = agentsWithHours[0];
+
+        agentsWithHours.forEach(p => {
+            if (p.totalHours > maxAgent.totalHours) maxAgent = p;
+            if (p.totalHours < minAgent.totalHours) minAgent = p;
+        });
+
+        const maxName = maxAgent.agent.name || maxAgent.agent.email || 'N/A';
+        const minName = minAgent.agent.name || minAgent.agent.email || 'N/A';
+
+        maxAgentElement.textContent = `Agent le plus planifié: ${maxName} (${maxAgent.totalHours.toFixed(1)}h)`;
+        minAgentElement.textContent = `Agent le moins planifié: ${minName} (${minAgent.totalHours.toFixed(1)}h)`;
+    } else {
+        if (maxAgentElement) maxAgentElement.textContent = 'Agent le plus planifié: -';
+        if (minAgentElement) minAgentElement.textContent = 'Agent le moins planifié: -';
+    }
 }
 
 function updatePlanningTitle() {
@@ -2005,9 +2105,9 @@ function createGanttRow(agentData, startDate, endDate, agentIndex) {
                 return `
                     <div class="gantt-task agent-${(agentIndex % 5) + 1}" 
                          title="${displayText}"
-                         style="font-size: 9px; padding: 2px; margin: 1px 0; border-radius: 3px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        <strong>${activityName.length > 8 ? activityName.substring(0, 8) + '...' : activityName}</strong>
-                        ${note ? `<br><small style="font-size: 8px;">${note.length > 10 ? note.substring(0, 10) + '...' : note}</small>` : ''}
+                         style="font-size: 8px; line-height: 1.1; padding: 1px; margin: 1px 0; border-radius: 3px; cursor: pointer; white-space: normal; word-wrap: break-word;">
+                        <strong>${activityName}</strong>
+                        ${note ? `<br><small style="font-size: 7px;">${note}</small>` : ''}
                     </div>
                 `;
             }).join('');
@@ -2024,7 +2124,10 @@ function createGanttRow(agentData, startDate, endDate, agentIndex) {
         <div class="row g-0 border-bottom">
             <div class="col-2" style="min-width: 200px; max-width: 250px; padding: 8px; border: 1px solid #dee2e6;">
                 <div class="agent-gantt-header">
-                    <strong style="font-size: 11px;">${agent.name || agent.email}</strong>
+                    <strong style="font-size: 11px;">
+                        ${agent.name || agent.email}
+                        ${typeof agentData.totalHours === 'number' && agentData.totalHours > 0 ? ` (${agentData.totalHours.toFixed(1)}h)` : ''}
+                    </strong>
                     <span class="badge bg-secondary ms-1" style="font-size: 9px;">${agent.project_name || 'N/A'}</span>
                 </div>
                 <div class="agent-gantt-location" style="font-size: 10px;">
