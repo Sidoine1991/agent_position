@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Notifications - Presence CCR-B</title>
+    <script src="/auth.js?v=2" defer></script>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/styles.css?v=2" />
+    <link rel="stylesheet" href="/styles-shared.css" />
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+      body { background:#f8f9fa; }
+      .card-soft { background:#fff; border-radius: 14px; box-shadow: 0 4px 10px rgba(0,0,0,.08); }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+      .log-list { max-height: 60vh; overflow: auto; }
+      .log-item.unread { border-left: 4px solid #0d6efd; }
+      .log-item.system { border-left: 4px solid #6c757d; }
+      .log-item.urgent { border-left: 4px solid #dc3545; }
+    </style>
+  </head>
+  <body>
+    <div class="container py-4">
+      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+        <div>
+          <h1 class="h4 mb-1"><i class="fas fa-bell me-2"></i>Notifications</h1>
+          <div class="text-muted small">Centre unique: préférences + journal + tests</div>
+        </div>
+        <div class="d-flex gap-2">
+          <a class="btn btn-outline-secondary" href="/"><i class="fas fa-arrow-left me-2"></i>Retour</a>
+          <button class="btn btn-primary" id="refreshBtn"><i class="fas fa-rotate me-2"></i>Rafraîchir</button>
+        </div>
+      </div>
+
+      <div class="row g-3">
+        <div class="col-12 col-lg-4">
+          <div class="card-soft p-3">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+              <div class="fw-semibold">Préférences</div>
+              <span class="badge text-bg-secondary" id="permBadge">—</span>
+            </div>
+
+            <div class="form-check form-switch mb-2">
+              <input class="form-check-input" type="checkbox" id="enableDesktop" />
+              <label class="form-check-label" for="enableDesktop">Notifications desktop</label>
+            </div>
+            <div class="form-check form-switch mb-2">
+              <input class="form-check-input" type="checkbox" id="enableBubbles" />
+              <label class="form-check-label" for="enableBubbles">Bulles in-app</label>
+            </div>
+            <div class="form-check form-switch mb-2">
+              <input class="form-check-input" type="checkbox" id="enableSounds" />
+              <label class="form-check-label" for="enableSounds">Sons</label>
+            </div>
+            <div class="form-check form-switch mb-3">
+              <input class="form-check-input" type="checkbox" id="enableVibration" />
+              <label class="form-check-label" for="enableVibration">Vibration</label>
+            </div>
+
+            <div class="d-flex gap-2 flex-wrap">
+              <button class="btn btn-outline-primary btn-sm" id="testMessageBtn"><i class="fas fa-comment me-1"></i>Test message</button>
+              <button class="btn btn-outline-danger btn-sm" id="testUrgentBtn"><i class="fas fa-triangle-exclamation me-1"></i>Test urgent</button>
+              <button class="btn btn-outline-secondary btn-sm" id="testSystemBtn"><i class="fas fa-gear me-1"></i>Test system</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-12 col-lg-8">
+          <div class="card-soft p-3">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+              <div class="fw-semibold">
+                Journal
+                <span class="badge text-bg-secondary ms-2" id="countBadge">0</span>
+              </div>
+              <div class="d-flex gap-2 flex-wrap">
+                <select class="form-select form-select-sm" id="typeFilter" style="width:auto">
+                  <option value="">Tous</option>
+                  <option value="message">Message</option>
+                  <option value="urgent">Urgent</option>
+                  <option value="system">Système</option>
+                </select>
+                <button class="btn btn-outline-secondary btn-sm" id="markAllReadBtn">Tout lu</button>
+                <button class="btn btn-outline-danger btn-sm" id="clearLogBtn">Vider</button>
+              </div>
+            </div>
+
+            <div class="log-list list-group" id="logList">
+              <div class="text-muted small">Chargement…</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="/components/notification-bubble.js"></script>
+    <script src="/components/notification-sounds.js"></script>
+    <script src="/components/notification-manager.js"></script>
+    <script src="/notifications.js"></script>
+  </body>
+</html>
+

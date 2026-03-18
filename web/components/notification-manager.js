@@ -24,6 +24,9 @@ class NotificationManager {
     this.notificationCount = 0;
     this.unreadMessages = new Map();
     this.activeNotifications = new Map();
+
+    this.logStorageKey = 'notificationLogV1';
+    this.maxLogEntries = 200;
     
     this.init();
   }
@@ -117,6 +120,8 @@ class NotificationManager {
       icon: this.getNotificationIcon(message),
       data: message
     };
+
+    this.recordNotification(notification);
     
     // Notification desktop
     if (this.settings.enableDesktop && this.permissions.notification === 'granted') {
@@ -246,6 +251,72 @@ class NotificationManager {
     };
     
     this.showNotification(notification);
+  }
+
+  // ===== Journal (persisté) =====
+  loadNotificationLog() {
+    try {
+      const raw = localStorage.getItem(this.logStorageKey);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (error) {
+      console.warn('Erreur chargement journal notifications:', error);
+      return [];
+    }
+  }
+
+  saveNotificationLog(entries) {
+    try {
+      localStorage.setItem(this.logStorageKey, JSON.stringify(entries));
+    } catch (error) {
+      console.warn('Erreur sauvegarde journal notifications:', error);
+    }
+  }
+
+  recordNotification(notification) {
+    const entry = {
+      id: notification.id || Date.now(),
+      ts: Date.now(),
+      type: notification.type || 'message',
+      title: notification.title || '',
+      body: notification.body || '',
+      icon: notification.icon || '/Media/logo-ccrb.png',
+      data: notification.data || null,
+      read: false
+    };
+
+    const log = this.loadNotificationLog();
+    log.unshift(entry);
+    if (log.length > this.maxLogEntries) log.length = this.maxLogEntries;
+    this.saveNotificationLog(log);
+  }
+
+  getNotificationLog() {
+    return this.loadNotificationLog();
+  }
+
+  markLogEntryRead(entryId) {
+    const log = this.loadNotificationLog();
+    const idStr = String(entryId);
+    let changed = false;
+    for (const item of log) {
+      if (String(item.id) === idStr) {
+        item.read = true;
+        changed = true;
+        break;
+      }
+    }
+    if (changed) this.saveNotificationLog(log);
+  }
+
+  markAllLogRead() {
+    const log = this.loadNotificationLog();
+    for (const item of log) item.read = true;
+    this.saveNotificationLog(log);
+  }
+
+  clearNotificationLog() {
+    this.saveNotificationLog([]);
   }
 
   updateBadgeCount() {

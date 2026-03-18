@@ -2180,6 +2180,15 @@ async function exportToHTML() {
         const projectSelect = document.getElementById('projectFilter');
         const projectName = projectSelect.value || 'Tous Projets';
         
+        // Récupérer les valeurs de résumé actuellement affichées
+        const selectedAgentsCount = document.getElementById('selectedAgentsCount')?.textContent || '0';
+        const totalActivitiesCount = document.getElementById('totalActivitiesCount')?.textContent || '0';
+        const periodDaysCount = document.getElementById('periodDaysCount')?.textContent || '0';
+        const projectsCount = document.getElementById('projectsCount')?.textContent || '0';
+        const totalHoursCount = document.getElementById('totalHoursCount')?.textContent || '0h';
+        const maxHoursAgent = document.getElementById('maxHoursAgent')?.textContent || 'Agent le plus planifié: -';
+        const minHoursAgent = document.getElementById('minHoursAgent')?.textContent || 'Agent le moins planifié: -';
+        
         // Créer le contenu HTML
         let htmlContent = `
 <!DOCTYPE html>
@@ -2260,6 +2269,34 @@ async function exportToHTML() {
             </div>
         </div>
         
+        <!-- Bande de résumé -->
+        <div class="row text-center mb-4">
+            <div class="col-md-2 col-6 mb-2">
+                <h4>${selectedAgentsCount}</h4>
+                <p class="mb-0">Agents sélectionnés</p>
+            </div>
+            <div class="col-md-2 col-6 mb-2">
+                <h4>${totalActivitiesCount}</h4>
+                <p class="mb-0">Activités planifiées</p>
+            </div>
+            <div class="col-md-2 col-6 mb-2">
+                <h4>${periodDaysCount}</h4>
+                <p class="mb-0">Jours dans la période</p>
+            </div>
+            <div class="col-md-2 col-6 mb-2">
+                <h4>${projectsCount}</h4>
+                <p class="mb-0">Projets concernés</p>
+            </div>
+            <div class="col-md-2 col-6 mb-2">
+                <h4>${totalHoursCount}</h4>
+                <p class="mb-0">Heures planifiées</p>
+            </div>
+            <div class="col-md-2 col-12 mb-2 text-start">
+                <div><strong>${maxHoursAgent}</strong></div>
+                <div><strong>${minHoursAgent}</strong></div>
+            </div>
+        </div>
+        
         <table class="table table-bordered table-sm">
             <thead class="gantt-header">
                 <tr>
@@ -2332,7 +2369,7 @@ async function exportToHTML() {
         <div class="row mt-4 no-print">
             <div class="col-12">
                 <p class="text-center text-muted">
-                    <small>Planning consolidé généré depuis l'application PADIAP</small>
+                    <small>Planning consolidé généré depuis l'application Presence CCR-B</small>
                 </p>
             </div>
         </div>

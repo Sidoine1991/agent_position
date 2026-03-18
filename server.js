@@ -6879,6 +6879,8 @@ app.post('/api/permissions', authenticateToken, upload.single('justification'), 
           ...data,
           agent: user
         };
+        // Notifier l'agent par email (création en attente)
+        await sendPermissionStatusEmail(data, user, 'pending');
       }
     }
 
@@ -7025,6 +7027,8 @@ app.put('/api/permissions/:id', authenticateToken, async (req, res) => {
           ...data,
           agent: user
         };
+        // Notifier l'agent par email (mise à jour de la demande)
+        await sendPermissionStatusEmail(data, user, 'updated');
       }
     }
 
@@ -7132,6 +7136,8 @@ app.put('/api/permissions/:id/approve', authenticateToken, async (req, res) => {
           ...data,
           agent: user
         };
+        // Notifier l'agent par email (permission approuvée)
+        await sendPermissionStatusEmail(data, user, 'approved');
       }
     }
 
@@ -7206,6 +7212,8 @@ app.put('/api/permissions/:id/reject', authenticateToken, async (req, res) => {
           ...data,
           agent: user
         };
+        // Notifier l'agent par email (permission rejetée + motif)
+        await sendPermissionStatusEmail(data, user, 'rejected');
       }
     }
 
@@ -10940,6 +10948,92 @@ async function sendRecoveryEmail(email, name, recoveryCode) {
   } catch (error) {
     console.error('Erreur envoi email récupération:', error);
     throw error;
+  }
+}
+
+// Email de notification de statut de permission (créée / mise à jour / approuvée / rejetée)
+async function sendPermissionStatusEmail(permission, agent, statusOverride) {
+  try {
+    if (!agent || !agent.email) return;
+
+    const status = statusOverride || permission.status || 'pending';
+    const statusLabels = {
+      pending: 'En attente',
+      updated: 'Mise à jour',
+      approved: 'Acceptée',
+      rejected: 'Rejetée'
+    };
+
+    const subjectMap = {
+      pending: 'Votre demande de permission a été enregistrée',
+      updated: 'Votre demande de permission a été mise à jour',
+      approved: 'Votre permission a été acceptée',
+      rejected: 'Votre permission a été refusée'
+    };
+
+    const startDate = permission.start_date || '';
+    const endDate = permission.end_date || '';
+    const reason = permission.reason || '';
+    const rejectionReason = permission.rejection_reason || '';
+
+    const plainLines = [
+      `Bonjour ${agent.name || agent.first_name || ''} ${agent.last_name || ''}`.trim() || 'Bonjour,',
+      '',
+      `Votre demande de permission du ${startDate} au ${endDate} est maintenant : ${statusLabels[status] || status}.`,
+      ...(status === 'rejected' && (rejectionReason || reason)
+        ? ['', `Motif du rejet : ${rejectionReason || reason}`]
+        : []),
+      '',
+      'Ceci est un message automatique de la plateforme Presence CCR-B.'
+    ];
+
+    const html = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+        <div style="background: linear-gradient(135deg, #0ea5e9 0%, #6366f1 60%, #ec4899 100%); color: white; padding: 24px; border-radius: 10px 10px 0 0; text-align: center;">
+          <h1 style="margin: 0; font-size: 22px;">Mise à jour de votre demande de permission</h1>
+          <p style="margin: 8px 0 0 0; font-size: 14px; opacity: 0.9;">Presence CCR-B</p>
+        </div>
+        <div style="background: #f8f9fa; padding: 24px; border-radius: 0 0 10px 10px; border: 1px solid #e9ecef;">
+          <p style="margin-top: 0; color: #333;">Bonjour <strong>${agent.name || agent.first_name || agent.email || 'Agent'}</strong>,</p>
+          <p style="color: #555; line-height: 1.6;">
+            Votre demande de permission pour la période du
+            <strong>${startDate || '-'}</strong> au <strong>${endDate || '-'}</strong>
+            est maintenant <strong>${statusLabels[status] || status}</strong>.
+          </p>
+          ${status === 'rejected' && (rejectionReason || reason) ? `
+          <div style="background:#f8d7da;border:1px solid #f5c2c7;border-radius:6px;padding:12px 16px;margin:16px 0;">
+            <p style="margin:0;color:#842029;font-size:14px;">
+              <strong>Motif du rejet :</strong><br>
+              ${rejectionReason || reason}
+            </p>
+          </div>` : ''}
+          ${status === 'approved' ? `
+          <div style="background:#d1e7dd;border:1px solid #badbcc;border-radius:6px;padding:12px 16px;margin:16px 0;">
+            <p style="margin:0;color:#0f5132;font-size:14px;">
+              <strong>Information :</strong><br>
+              Cette permission approuvée pourra être prise en compte dans vos rapports de présence.
+            </p>
+          </div>` : ''}
+          <p style="color:#666;font-size:13px;line-height:1.6;">
+            Si vous pensez qu'il s'agit d'une erreur ou si vous avez des questions,
+            veuillez contacter votre superviseur ou l'administrateur de la plateforme.
+          </p>
+        </div>
+        <div style="text-align:center;margin-top:16px;color:#999;font-size:11px;">
+          <p style="margin:0;">Cet email a été envoyé automatiquement, merci de ne pas y répondre.</p>
+          <p style="margin:4px 0 0 0;">© ${new Date().getFullYear()} Presence CCR-B</p>
+        </div>
+      </div>
+    `;
+
+    await sendMailRobust({
+      to: agent.email,
+      subject: subjectMap[status] || 'Mise à jour de votre demande de permission',
+      text: plainLines.join('\n'),
+      html
+    });
+  } catch (error) {
+    console.warn('⚠️ Erreur lors de l\'envoi de l\'email de statut de permission:', error.message);
   }
 }
 

@@ -1,11 +1,109 @@
 // Script pour la page de rapports - Version Backend uniquement
-let jwt = localStorage.getItem('jwt') || '';
+function getAuthToken() {
+  const keys = ['jwt', 'access_token', 'token', 'sb-access-token', 'sb:token'];
+  const get = (storage) => {
+    try {
+      for (const k of keys) {
+        const v = storage.getItem(k);
+        if (v && typeof v === 'string' && v.trim().split('.').length >= 3) return v.trim();
+      }
+    } catch (e) {}
+    return '';
+  };
+  let t = get(localStorage);
+  if (t) return t;
+  try {
+    t = get(sessionStorage);
+    if (t) return t;
+  } catch (e) {}
+  return '';
+}
+
+let jwt = getAuthToken() || '';
 let currentUser = null;
 let presenceLineChart = null;
 let rolePieChart = null;
 let statusPieChart = null;
 const apiBase = '/api';
 let cachedSupabaseConfig = null;
+
+// ===== Permissions helpers (agents permissionnaires) =====
+const __permissionsCache = {
+  key: '',
+  approved: []
+};
+
+function normalizeIsoDate(value) {
+  if (!value) return '';
+  if (/^\d{4}-\d{2}-\d{2}/.test(String(value))) return String(value).slice(0, 10);
+  try {
+    return new Date(value).toISOString().slice(0, 10);
+  } catch {
+    return '';
+  }
+}
+
+function parseDateSafe(value) {
+  const iso = normalizeIsoDate(value);
+  if (!iso) return null;
+  const d = new Date(iso + 'T00:00:00');
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function rangesOverlap(aStart, aEnd, bStart, bEnd) {
+  if (!aStart || !aEnd || !bStart || !bEnd) return false;
+  return aStart <= bEnd && bStart <= aEnd;
+}
+
+function buildPermissionObservation(perm) {
+  const s = parseDateSafe(perm.start_date);
+  const e = parseDateSafe(perm.end_date);
+  const startLabel = s ? s.toLocaleDateString('fr-FR') : (perm.start_date || '-');
+  const endLabel = e ? e.toLocaleDateString('fr-FR') : (perm.end_date || '-');
+  const duration = (s && e)
+    ? (Math.ceil((e - s) / (1000 * 60 * 60 * 24)) + 1)
+    : null;
+
+  let obs = `Permission du ${startLabel} au ${endLabel}`;
+  if (duration != null) obs += ` (${duration} jour${duration > 1 ? 's' : ''})`;
+
+  const motif = perm.rejection_reason || perm.reason || '';
+  if (motif && String(motif).trim()) obs += ` - Motif: ${String(motif).trim()}`;
+
+  const note = perm.note || '';
+  if (note && String(note).trim()) obs += ` - Note: ${String(note).trim()}`;
+
+  return obs;
+}
+
+async function fetchApprovedPermissionsCached(cacheKey) {
+  try {
+    if (__permissionsCache.key === cacheKey && Array.isArray(__permissionsCache.approved)) {
+      return __permissionsCache.approved;
+    }
+
+    const token = localStorage.getItem('jwt');
+    if (!token) return [];
+
+    const res = await fetch('/api/permissions?status=approved', {
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      }
+    });
+    if (!res.ok) return [];
+    const payload = await res.json();
+    const all = Array.isArray(payload?.permissions) ? payload.permissions : [];
+    const approved = all.filter(p => p && p.status === 'approved');
+
+    __permissionsCache.key = cacheKey;
+    __permissionsCache.approved = approved;
+    return approved;
+  } catch (e) {
+    console.warn('Erreur fetch permissions approuvées:', e);
+    return [];
+  }
+}
 
 /**
  * Nettoie et normalise un nom de projet
@@ -231,7 +329,7 @@ function $(id) {
  * Génère les en-têtes d'authentification pour les requêtes API
  */
 async function authHeaders() {
-  const token = localStorage.getItem('jwt') || '';
+  const token = getAuthToken() || '';
   return {
     'Authorization': `Bearer ${token}`,
     'Content-Type': 'application/json'
@@ -246,9 +344,9 @@ async function api(path, opts = {}) {
   if (!(opts.body instanceof FormData)) {
     headers['Content-Type'] = 'application/json';
   }
-  if (jwt) {
-    headers['Authorization'] = 'Bearer ' + jwt;
-  }
+  // Re-résoudre le token à chaque appel (évite les cas où jwt est mis à jour après login)
+  const token = getAuthToken() || jwt || '';
+  if (token) headers['Authorization'] = 'Bearer ' + token;
   console.log('API call:', apiBase + path, { method: opts.method || 'GET', headers, body: opts.body });
   const res = await fetch(apiBase + path, {
     method: opts.method || 'GET',
@@ -723,6 +821,35 @@ async function renderValidations(rows) {
   
   // Utiliser toutes les entrées sans déduplication
   const filteredRows = sortedRows.filter(row => row.agent_id && row.ts);
+
+  // Précharger les permissions approuvées pour la période visible (pour enrichir Observations)
+  let permissionsByAgent = new Map(); // Map<string, perm[]>
+  try {
+    const minTs = filteredRows.reduce((min, r) => {
+      const t = r?.ts ? new Date(r.ts).getTime() : null;
+      return (t != null && !Number.isNaN(t)) ? Math.min(min, t) : min;
+    }, Number.POSITIVE_INFINITY);
+    const maxTs = filteredRows.reduce((max, r) => {
+      const t = r?.ts ? new Date(r.ts).getTime() : null;
+      return (t != null && !Number.isNaN(t)) ? Math.max(max, t) : max;
+    }, 0);
+    const rangeStart = Number.isFinite(minTs) && minTs !== Number.POSITIVE_INFINITY ? new Date(minTs) : null;
+    const rangeEnd = maxTs ? new Date(maxTs) : null;
+    if (rangeStart && rangeEnd) {
+      const cacheKey = `validations:${rangeStart.toISOString().slice(0,10)}:${rangeEnd.toISOString().slice(0,10)}`;
+      const approved = await fetchApprovedPermissionsCached(cacheKey);
+      approved.forEach(p => {
+        const agentId = p.agent_id || p.agent?.id;
+        if (!agentId) return;
+        const k = String(agentId);
+        if (!permissionsByAgent.has(k)) permissionsByAgent.set(k, []);
+        permissionsByAgent.get(k).push(p);
+      });
+    }
+  } catch (e) {
+    console.warn('Permissions preload (validations) échoué:', e);
+    permissionsByAgent = new Map();
+  }
   const thead = document.querySelector('#validations-table thead');
   if (thead) {
     thead.innerHTML = `
@@ -759,7 +886,30 @@ async function renderValidations(rows) {
       const agentName = user.name || `${user.first_name || ''} ${user.last_name || ''}`.trim() || `Agent ${row.agent_id}`;
       const projectName = user.project_name || user.projet || user.project || row.projet || 'Non défini';
       
-      const obsValue = (row.validation_notes || row.notes || row.note || '').toString();
+      let obsValue = (row.validation_notes || row.notes || row.note || '').toString();
+      // Ajouter une trace de permission si l'agent est permissionnaire à cette date
+      try {
+        const agentIdStr = String(row.agent_id || '');
+        const rowDate = parseDateSafe(row.ts);
+        const perms = permissionsByAgent.get(agentIdStr) || [];
+        if (rowDate && perms.length) {
+          const dayStart = new Date(rowDate);
+          const dayEnd = new Date(rowDate);
+          const relevant = perms.filter(p => {
+            const ps = parseDateSafe(p.start_date);
+            const pe = parseDateSafe(p.end_date);
+            return rangesOverlap(dayStart, dayEnd, ps, pe);
+          });
+          if (relevant.length) {
+            const permText = relevant.map(buildPermissionObservation).join(' | ');
+            if (obsValue) {
+              if (!obsValue.includes('Permission du')) obsValue = `${obsValue} | ${permText}`;
+            } else {
+              obsValue = permText;
+            }
+          }
+        }
+      } catch {}
       const safeId = String(row.id || `${row.agent_id || ''}-${row.ts || ''}`);
       return `
         <tr>
@@ -5031,7 +5181,7 @@ async function updatePresenceSummary() {
     // Map pour stocker les agents avec leurs observations de permissions
     const agentsWithPermissions = new Map(); // Map<agentId, observations[]>
     try {
-      const token = localStorage.getItem('jwt');
+      const token = getAuthToken();
       if (token) {
         // Récupérer toutes les permissions approuvées
         const permissionsResponse = await fetch('/api/permissions', {
@@ -5045,17 +5195,17 @@ async function updatePresenceSummary() {
           const permissionsData = await permissionsResponse.json();
           const allPermissions = Array.isArray(permissionsData?.permissions) ? permissionsData.permissions : [];
           
-          // Filtrer les permissions approuvées pour le mois sélectionné
+          // Filtrer les permissions approuvées qui chevauchent le mois sélectionné
           const monthValue = `${year}-${String(month).padStart(2, '0')}`;
+          const monthStart = new Date(`${monthValue}-01T00:00:00`);
+          const monthEnd = new Date(year, month - 1 + 1, 0); // dernier jour du mois
+          monthEnd.setHours(0, 0, 0, 0);
+
           const approvedPermissions = allPermissions.filter(perm => {
-            if (perm.status !== 'approved') return false;
-            
-            // Vérifier si la permission est dans le mois sélectionné
-            if (perm.start_date) {
-              const permMonth = perm.start_date.substring(0, 7); // YYYY-MM
-              return permMonth === monthValue;
-            }
-            return false;
+            if (!perm || perm.status !== 'approved') return false;
+            const ps = parseDateSafe(perm.start_date);
+            const pe = parseDateSafe(perm.end_date);
+            return rangesOverlap(monthStart, monthEnd, ps, pe);
           });
           
           // Grouper les observations par agent
@@ -5066,21 +5216,7 @@ async function updatePresenceSummary() {
             const agentIdStr = String(agentId);
             
             // Construire l'observation de la permission
-            const startDate = new Date(perm.start_date).toLocaleDateString('fr-FR');
-            const endDate = new Date(perm.end_date).toLocaleDateString('fr-FR');
-            const duration = Math.ceil((new Date(perm.end_date) - new Date(perm.start_date)) / (1000 * 60 * 60 * 24)) + 1;
-            
-            let observation = `Permission du ${startDate} au ${endDate} (${duration} jour${duration > 1 ? 's' : ''})`;
-            
-            // Ajouter le motif de rejet s'il existe (pour les permissions rejetées puis approuvées)
-            if (perm.rejection_reason) {
-              observation += ` - Motif: ${perm.rejection_reason}`;
-            }
-            
-            // Ajouter une note si elle existe
-            if (perm.note) {
-              observation += ` - Note: ${perm.note}`;
-            }
+            const observation = buildPermissionObservation(perm);
             
             // Stocker l'observation pour cet agent
             if (!agentsWithPermissions.has(agentIdStr)) {
@@ -5090,6 +5226,9 @@ async function updatePresenceSummary() {
           });
           
           console.log(`✅ ${approvedPermissions.length} permission(s) approuvée(s) trouvée(s) pour ${monthValue}`);
+        } else {
+          const t = await permissionsResponse.text().catch(() => '');
+          console.warn('⚠️ /api/permissions non OK (récap mensuel):', permissionsResponse.status, t || permissionsResponse.statusText);
         }
       }
     } catch (error) {

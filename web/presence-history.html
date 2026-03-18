@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Historique des présences - Presence CCR-B</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+  <style>
+    body { background:#f8f9fa; font-family:'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    .header-section {
+      background: linear-gradient(135deg, #0ea5e9 0%, #6366f1 60%, #ec4899 100%);
+      color: white;
+      padding: 1.75rem 0;
+      margin-bottom: 1.5rem;
+    }
+    .card-soft {
+      background: white;
+      border-radius: 14px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.08);
+      padding: 1.25rem;
+      margin-bottom: 1rem;
+    }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+    .table thead th { position: sticky; top: 0; background: #f8fafc; z-index: 2; }
+  </style>
+</head>
+<body>
+  <header class="header-section">
+    <div class="container">
+      <div class="d-flex align-items-center justify-content-between gap-3 flex-wrap">
+        <div>
+          <h1 class="h3 mb-1"><i class="fas fa-clock-rotate-left me-2"></i>Historique des présences</h1>
+          <div class="opacity-75">Consultation et export rapide des derniers pointages (max 100)</div>
+        </div>
+        <div class="d-flex gap-2">
+          <a href="/" class="btn btn-light">
+            <i class="fas fa-arrow-left me-2"></i>Retour
+          </a>
+          <button class="btn btn-outline-light" id="refreshBtn">
+            <i class="fas fa-rotate me-2"></i>Rafraîchir
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container pb-4">
+    <section class="card-soft">
+      <div class="row g-3 align-items-end">
+        <div class="col-12 col-lg-4">
+          <label class="form-label fw-semibold">Agent (optionnel)</label>
+          <input class="form-control" id="agentId" placeholder="ID agent (réservé superviseur/admin)" />
+          <div class="form-text">Laissez vide pour afficher votre propre historique (mode agent).</div>
+        </div>
+        <div class="col-12 col-lg-3">
+          <label class="form-label fw-semibold">Mois (optionnel)</label>
+          <input type="month" class="form-control" id="month" />
+        </div>
+        <div class="col-12 col-lg-5 d-flex gap-2 justify-content-lg-end">
+          <button class="btn btn-primary" id="loadBtn">
+            <i class="fas fa-magnifying-glass me-2"></i>Charger
+          </button>
+          <button class="btn btn-outline-secondary" id="exportCsvBtn" disabled>
+            <i class="fas fa-file-csv me-2"></i>Exporter CSV
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card-soft">
+      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+        <div class="fw-semibold">
+          Résultats
+          <span class="badge text-bg-secondary ms-2" id="countBadge">0</span>
+        </div>
+        <div class="text-muted small" id="statusText">Prêt.</div>
+      </div>
+
+      <div class="table-responsive" style="max-height: 65vh;">
+        <table class="table table-sm table-hover align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Mission</th>
+              <th>GPS</th>
+              <th>Précision</th>
+              <th>Note</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="rows">
+            <tr><td colspan="6" class="text-muted">Aucune donnée.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/nav-overlay.js"></script>
+  <script src="/presence-history.js"></script>
+</body>
+</html>
