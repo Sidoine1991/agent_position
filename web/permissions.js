@@ -1,8 +1,103 @@
+// Fonction pour convertir le code de motif en texte lisible
+function getReasonText(reasonCode) {
+  const reasonMap = {
+    'maladie': 'Maladie',
+    'rendez_vous_medical': 'Rendez-vous médical',
+    'conges_personnels': 'Congés personnels',
+    'urgence_familiale': 'Urgence familiale',
+    'mariage': 'Mariage',
+    'deces_familial': 'Décès familial',
+    'formation': 'Formation/stage',
+    'mission_professionnelle': 'Mission professionnelle',
+    'administratif': 'Démarches administratives',
+    'technique': 'Problèmes techniques/logement',
+    'transport': 'Problèmes de transport',
+    'autre': 'Autre'
+  };
+  return reasonMap[reasonCode] || reasonCode;
+}
+
+// Fonctions utilitaires pour la gestion des fichiers
+function formatFileSize(bytes) {
+  if (bytes === 0) return '0 Bytes';
+  const k = 1024;
+  const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+}
+
+function updateFileLabel(file, label) {
+  if (!label) return;
+  
+  const originalText = label.querySelector('.original-text')?.textContent || 
+                      label.textContent.replace(/✅.*$/, '').trim();
+  
+  if (file) {
+    // Sauvegarder le texte original s'il n'existe pas déjà
+    if (!label.querySelector('.original-text')) {
+      const span = document.createElement('span');
+      span.className = 'original-text';
+      span.style.display = 'none';
+      span.textContent = originalText;
+      label.appendChild(span);
+    }
+    
+    // Mettre à jour le label avec confirmation
+    label.innerHTML = `
+      <span class="original-text" style="display: none;">${originalText}</span>
+      <i class="bi bi-paperclip me-2 text-primary"></i>Pièce justificative (optionnel)
+      <div class="mt-1">
+        <span class="badge bg-success">
+          <i class="bi bi-check-circle me-1"></i>${file.name} (${formatFileSize(file.size)})
+        </span>
+        <button type="button" class="btn btn-sm btn-outline-danger ms-2" onclick="clearFile()">
+          <i class="bi bi-x"></i> Supprimer
+        </button>
+      </div>
+    `;
+  } else {
+    // Restaurer le texte original
+    label.innerHTML = `<i class="bi bi-paperclip me-2 text-primary"></i>Pièce justificative (optionnel)`;
+  }
+}
+
+// Fonction pour supprimer le fichier
+window.clearFile = function clearFile() {
+  const fileInput = document.getElementById('justification-file');
+  const fileLabel = document.querySelector('label[for="justification-file"]');
+  
+  if (fileInput) {
+    fileInput.value = '';
+  }
+  updateFileLabel(null, fileLabel);
+  showMessage('Fichier supprimé', 'info');
+};
+
 // Gestion des demandes de permission
 let currentUser = null;
 let userRole = null;
 // Cache des superviseurs pour filtrage par nom
 let supervisorsCache = [];
+
+function getAuthToken() {
+  const keys = ['jwt', 'access_token', 'token', 'sb-access-token', 'sb:token'];
+  const get = (storage) => {
+    try {
+      for (const k of keys) {
+        const v = storage.getItem(k);
+        if (v && typeof v === 'string' && v.trim().split('.').length >= 3) return v.trim();
+      }
+    } catch (e) {}
+    return '';
+  };
+  let t = get(localStorage);
+  if (t) return t;
+  try {
+    t = get(sessionStorage);
+    if (t) return t;
+  } catch (e) {}
+  return '';
+}
 
 // Initialisation
 document.addEventListener('DOMContentLoaded', async () => {
@@ -46,7 +141,7 @@ function setupFilterHandlers() {
 // Charger les informations de l'utilisateur
 async function loadUserInfo() {
   try {
-    const token = localStorage.getItem('jwt');
+    const token = getAuthToken();
     if (!token) {
       window.location.href = '/index.html';
       return;
@@ -96,7 +191,7 @@ async function loadUserInfo() {
     const agentSelect = document.getElementById('agent-select');
     if (!isSupervisor) {
       try {
-        const token = localStorage.getItem('jwt');
+        const token = getAuthToken();
         if (agentSelect && token) {
           const meRes = await fetch('/api/me', {
             headers: {
@@ -184,9 +279,86 @@ function setupFormHandlers() {
     });
   }
 
+  // Gestionnaire pour la sélection de motif
+  const reasonSelect = document.getElementById('reason-select');
+  const reasonDetails = document.getElementById('reason-details');
+  
+  if (reasonSelect && reasonDetails) {
+    reasonSelect.addEventListener('change', function() {
+      const selectedValue = this.value;
+      
+      // Si "Autre" est sélectionné, rendre les détails obligatoires
+      if (selectedValue === 'autre') {
+        reasonDetails.setAttribute('required', '');
+        reasonDetails.placeholder = 'Veuillez préciser le motif de votre demande...';
+      } else {
+        reasonDetails.removeAttribute('required');
+        reasonDetails.placeholder = 'Précisez les détails si nécessaire (ex : nature de la maladie, type de rendez-vous, destination de la mission, etc.)';
+      }
+      
+      // Adapter le placeholder selon le motif sélectionné
+      switch(selectedValue) {
+        case 'maladie':
+          reasonDetails.placeholder = 'Précisez la nature de la maladie si souhaité...';
+          break;
+        case 'rendez_vous_medical':
+          reasonDetails.placeholder = 'Type de rendez-vous (médecin traitant, spécialiste, examen, etc.)...';
+          break;
+        case 'formation':
+          reasonDetails.placeholder = 'Intitulé de la formation, lieu, et objectif...';
+          break;
+        case 'mission_professionnelle':
+          reasonDetails.placeholder = 'Lieu de la mission et objectif...';
+          break;
+        case 'administratif':
+          reasonDetails.placeholder = 'Type de démarche (pièce d\'identité, passeport, etc.)...';
+          break;
+        default:
+          if (selectedValue !== 'autre') {
+            reasonDetails.placeholder = 'Précisez les détails si nécessaire (ex : nature de la maladie, type de rendez-vous, destination de la mission, etc.)';
+          }
+      }
+    });
+  }
+
   // Validation et calcul de durée des dates
   const startDateInput = document.getElementById('start-date');
   const endDateInput = document.getElementById('end-date');
+
+  // Gestionnaire d'événement pour l'attachement de fichier
+  const fileInput = document.getElementById('justification-file');
+  if (fileInput) {
+    fileInput.addEventListener('change', function(e) {
+      const file = e.target.files[0];
+      const fileLabel = document.querySelector('label[for="justification-file"]');
+      
+      if (file) {
+        // Validation du fichier
+        const validTypes = ['image/png', 'image/jpeg', 'application/pdf'];
+        const maxSize = 10 * 1024 * 1024; // 10Mo
+        
+        if (!validTypes.includes(file.type)) {
+          showMessage('Type de fichier non valide. Seuls les fichiers PNG, JPG et PDF sont acceptés.', 'error');
+          e.target.value = '';
+          updateFileLabel(null, fileLabel);
+          return;
+        }
+        
+        if (file.size > maxSize) {
+          showMessage('La taille du fichier ne doit pas dépasser 10 Mo.', 'error');
+          e.target.value = '';
+          updateFileLabel(null, fileLabel);
+          return;
+        }
+        
+        // Afficher la confirmation visuelle
+        updateFileLabel(file, fileLabel);
+        showMessage(`Fichier "${file.name}" attaché avec succès (${formatFileSize(file.size)})`, 'success');
+      } else {
+        updateFileLabel(null, fileLabel);
+      }
+    });
+  }
 
   if (startDateInput && endDateInput) {
     const updateDuration = () => {
@@ -231,14 +403,34 @@ async function createPermission(status = 'pending') {
   try {
     const startDate = document.getElementById('start-date').value;
     const endDate = document.getElementById('end-date').value;
-    const reason = document.getElementById('reason')?.value?.trim() || '';
+    const reasonSelect = document.getElementById('reason-select');
+    const reasonDetails = document.getElementById('reason-details')?.value?.trim() || '';
     const agentSelect = document.getElementById('agent-select');
     const selectedAgentId = agentSelect ? agentSelect.value : null;
     const fileInput = document.getElementById('justification-file');
     const file = fileInput && fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
 
-    if (!startDate || !endDate || !reason) {
-      showMessage('Veuillez remplir la date de début, la date de fin et la raison de la demande.', 'error');
+    // Validation du motif
+    const selectedReason = reasonSelect ? reasonSelect.value : '';
+    if (!selectedReason) {
+      showMessage('Veuillez sélectionner un motif pour votre demande.', 'error');
+      return;
+    }
+
+    // Si "Autre" est sélectionné, les détails sont obligatoires
+    if (selectedReason === 'autre' && !reasonDetails) {
+      showMessage('Veuillez préciser le motif lorsque vous sélectionnez "Autre".', 'error');
+      return;
+    }
+
+    // Construire la raison complète
+    let fullReason = getReasonText(selectedReason);
+    if (reasonDetails) {
+      fullReason += ' - ' + reasonDetails;
+    }
+
+    if (!startDate || !endDate) {
+      showMessage('Veuillez remplir la date de début et la date de fin.', 'error');
       return;
     }
 
@@ -247,13 +439,14 @@ async function createPermission(status = 'pending') {
       return;
     }
 
-    const token = localStorage.getItem('jwt');
+    const token = getAuthToken();
 
     const formData = new FormData();
     formData.append('start_date', startDate);
     formData.append('end_date', endDate);
     formData.append('status', status);
-    formData.append('reason', reason);
+    formData.append('reason', fullReason);
+    formData.append('reason_type', selectedReason);
     // Pour les superviseurs/admins, permettre de créer une demande pour un agent sélectionné
     if (selectedAgentId && (userRole === 'SUPERVISEUR' || userRole === 'ADMIN' || userRole === 'SUPERADMIN')) {
       formData.append('agent_id', selectedAgentId);
@@ -333,6 +526,13 @@ window.cancelEdit = function cancelEdit() {
   document.getElementById('permission-id').value = '';
   document.getElementById('form-title').innerHTML = '<i class="bi bi-calendar-plus me-2"></i>Nouvelle demande de permission';
   document.getElementById('duration-info').style.display = 'none';
+  
+  // Réinitialiser le label du fichier
+  const fileLabel = document.querySelector('label[for="justification-file"]');
+  if (fileLabel) {
+    updateFileLabel(null, fileLabel);
+  }
+  
   const createSection = document.getElementById('create-permission-section');
   if (createSection) {
     createSection.style.display = 'none';
@@ -355,6 +555,85 @@ window.editPermission = function editPermission(permissionId) {
   document.getElementById('start-date').value = permission.start_date;
   document.getElementById('end-date').value = permission.end_date;
   document.getElementById('form-title').innerHTML = '<i class="bi bi-pencil me-2"></i>Modifier la demande de permission';
+
+  // Gérer les motifs
+  const reasonSelect = document.getElementById('reason-select');
+  const reasonDetails = document.getElementById('reason-details');
+  
+  if (reasonSelect && reasonDetails) {
+    // Extraire le type de motif et les détails
+    let reasonType = 'autre';
+    let detailsText = '';
+    
+    if (permission.reason) {
+      // Chercher si la raison contient un motif connu
+      const knownReasons = [
+        'Maladie', 'Rendez-vous médical', 'Congés personnels', 
+        'Urgence familiale', 'Mariage', 'Décès familial',
+        'Formation/stage', 'Mission professionnelle', 
+        'Démarches administratives', 'Problèmes techniques/logement',
+        'Problèmes de transport'
+      ];
+      
+      let foundMatch = false;
+      for (const reasonText of knownReasons) {
+        if (permission.reason.startsWith(reasonText)) {
+          // Trouver le code correspondant
+          const codeMap = {
+            'Maladie': 'maladie',
+            'Rendez-vous médical': 'rendez_vous_medical',
+            'Congés personnels': 'conges_personnels',
+            'Urgence familiale': 'urgence_familiale',
+            'Mariage': 'mariage',
+            'Décès familial': 'deces_familial',
+            'Formation/stage': 'formation',
+            'Mission professionnelle': 'mission_professionnelle',
+            'Démarches administratives': 'administratif',
+            'Problèmes techniques/logement': 'technique',
+            'Problèmes de transport': 'transport'
+          };
+          
+          reasonType = codeMap[reasonText] || 'autre';
+          detailsText = permission.reason.substring(reasonText.length).replace(/^ -\s*/, '').trim();
+          foundMatch = true;
+          break;
+        }
+      }
+      
+      if (!foundMatch) {
+        // Si aucun motif connu trouvé, tout mettre dans les détails
+        reasonType = 'autre';
+        detailsText = permission.reason;
+      }
+    }
+    
+    reasonSelect.value = reasonType;
+    reasonDetails.value = detailsText;
+    
+    // Déclencher l'événement change pour mettre à jour le placeholder
+    const event = new Event('change', { bubbles: true });
+    reasonSelect.dispatchEvent(event);
+  }
+
+  // Gérer l'affichage du fichier existant
+  if (permission.justification_url) {
+    const fileLabel = document.querySelector('label[for="justification-file"]');
+    if (fileLabel) {
+      // Afficher le fichier existant
+      const fileName = permission.justification_url.split('/').pop() || 'Fichier existant';
+      fileLabel.innerHTML = `
+        <i class="bi bi-paperclip me-2 text-primary"></i>Pièce justificative (optionnel)
+        <div class="mt-1">
+          <span class="badge bg-info">
+            <i class="bi bi-file-earmark me-1"></i>${fileName}
+          </span>
+          <button type="button" class="btn btn-sm btn-outline-warning ms-2" onclick="clearFile()">
+            <i class="bi bi-arrow-clockwise"></i> Remplacer
+          </button>
+        </div>
+      `;
+    }
+  }
 
   // Calculer et afficher la durée
   const duration = calculateDuration(permission.start_date, permission.end_date);
@@ -394,7 +673,7 @@ async function updatePermission(permissionId, status = null) {
       return;
     }
 
-    const token = localStorage.getItem('jwt');
+    const token = getAuthToken();
     const body = {
       start_date: startDate,
       end_date: endDate
@@ -447,7 +726,7 @@ window.deletePermission = async function deletePermission(permissionId) {
   }
 
   try {
-    const token = localStorage.getItem('jwt');
+    const token = getAuthToken();
     const response = await fetch(`/api/permissions/${permissionId}`, {
       method: 'DELETE',
       headers: {
@@ -480,7 +759,7 @@ window.deletePermission = async function deletePermission(permissionId) {
 // Charger les projets depuis la table users
 async function loadProjects() {
   try {
-    const token = localStorage.getItem('jwt');
+    const token = getAuthToken();
     if (!token) {
       console.warn('⚠️ Aucun token JWT trouvé');
       return;
@@ -547,7 +826,7 @@ async function loadProjects() {
 // Charger les agents
 async function loadAgents() {
   try {
-    const token = localStorage.getItem('jwt');
+    const token = getAuthToken();
     if (!token) {
       console.warn('⚠️ Aucun token JWT trouvé');
       return;
@@ -631,7 +910,7 @@ async function loadAgents() {
 // Charger les superviseurs
 async function loadSupervisors() {
   try {
-    const token = localStorage.getItem('jwt');
+    const token = getAuthToken();
     const response = await fetch('/api/users?role=superviseur', {
       headers: {
         'Authorization': `Bearer ${token}`
@@ -696,7 +975,7 @@ let allPendingPermissions = [];
 
 async function loadPendingPermissions() {
   try {
-    const token = localStorage.getItem('jwt');
+    const token = getAuthToken();
     console.log('🔍 Chargement des permissions en attente...');
 
     // Pour les superviseurs, charger toutes les permissions (pas seulement pending)
@@ -946,7 +1225,7 @@ let allMyPermissions = [];
 
 async function loadPermissions() {
   try {
-    const token = localStorage.getItem('jwt');
+    const token = getAuthToken();
     const response = await fetch('/api/permissions', {
       headers: {
         'Authorization': `Bearer ${token}`,
@@ -1270,7 +1549,7 @@ async function approvePermission(permissionId) {
   }
 
   try {
-    const token = localStorage.getItem('jwt');
+    const token = getAuthToken();
     const response = await fetch(`/api/permissions/${permissionId}/approve`, {
       method: 'PUT',
       headers: {
@@ -1310,7 +1589,7 @@ async function rejectPermission(permissionId) {
   }
 
   try {
-    const token = localStorage.getItem('jwt');
+    const token = getAuthToken();
     const response = await fetch(`/api/permissions/${permissionId}/reject`, {
       method: 'PUT',
       headers: {
@@ -1392,7 +1671,7 @@ async function loadAgentsPermissionsList() {
   try {
     tbody.innerHTML = `
       <tr>
-        <td colspan="5" class="text-center py-4">
+        <td colspan="8" class="text-center py-4">
           <div class="spinner-border text-primary" role="status">
             <span class="visually-hidden">Chargement...</span>
           </div>
@@ -1401,9 +1680,11 @@ async function loadAgentsPermissionsList() {
     `;
 
     const monthFilter = document.getElementById('agents-permissions-month-filter');
+    const projectFilter = document.getElementById('agents-permissions-project-filter');
     const selectedMonth = monthFilter?.value || '';
+    const selectedProject = (projectFilter?.value || '').trim();
 
-    const token = localStorage.getItem('jwt');
+    const token = getAuthToken();
 
     // Utiliser l'API /api/permissions pour récupérer toutes les permissions
     const response = await fetch('/api/permissions', {
@@ -1421,12 +1702,47 @@ async function loadAgentsPermissionsList() {
     const allPermissions = Array.isArray(result?.permissions) ? result.permissions : [];
 
     // Filtrer uniquement les permissions approuvées
-    const approvedPermissions = allPermissions.filter(perm => perm.status === 'approved');
+    let approvedPermissions = allPermissions.filter(perm => perm.status === 'approved');
+
+    // Préparer la liste des projets pour le filtre (depuis Supabase via /api/projects/list)
+    const projectSelect = document.getElementById('agents-permissions-project-filter');
+    if (projectSelect && !projectSelect.dataset.initialized) {
+      try {
+        const projectsRes = await fetch('/api/projects/list', {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          }
+        });
+        if (projectsRes.ok) {
+          const projectsData = await projectsRes.json();
+          const projects = Array.isArray(projectsData?.data) ? projectsData.data : [];
+          const options = ['<option value="">Tous les projets</option>']
+            .concat(projects.map(p => {
+              const label = String(p || '').trim();
+              return label ? `<option value="${escapeHtml(label)}">${escapeHtml(label)}</option>` : '';
+            }).filter(Boolean));
+          projectSelect.innerHTML = options.join('');
+        }
+      } catch (e) {
+        console.warn('Erreur chargement projets pour filtre permissions:', e);
+      }
+      projectSelect.dataset.initialized = 'true';
+      projectSelect.addEventListener('change', () => loadAgentsPermissionsList());
+    }
+
+    // Filtrer par projet si demandé
+    if (selectedProject) {
+      approvedPermissions = approvedPermissions.filter(perm => {
+        const projectName = (perm.agent?.project_name || perm.project_name || '').trim();
+        return projectName && projectName.toLowerCase() === selectedProject.toLowerCase();
+      });
+    }
 
     if (approvedPermissions.length === 0) {
       tbody.innerHTML = `
         <tr>
-          <td colspan="5" class="text-center py-4 text-muted">
+          <td colspan="8" class="text-center py-4 text-muted">
             <i class="bi bi-info-circle me-2"></i>Aucun agent permissionnaire trouvé
           </td>
         </tr>
@@ -1469,6 +1785,8 @@ async function loadAgentsPermissionsList() {
 
     // Grouper par agent et mois
     const grouped = new Map();
+    let totalDays = 0;
+    let firstDate = null;
     approvedPermissions.forEach(perm => {
       const agentId = perm.agent_id || perm.agent?.id;
       if (!agentId) return;
@@ -1493,16 +1811,41 @@ async function loadAgentsPermissionsList() {
           agentId,
           month: monthKey,
           days: 0,
-          status: 'approved'
+          status: 'approved',
+          startMin: null,
+          endMax: null,
+          reasons: []
         });
       }
 
       const entry = grouped.get(key);
       entry.days += days;
+      totalDays += days;
+
+      // Conserver les motifs saisis lors de la demande (reason)
+      const reason = (perm.reason || '').toString().trim();
+      if (reason) entry.reasons.push(reason);
+
+      // Date d'effet (min) et expiration (max) sur le groupe agent+mois
+      if (perm.start_date) {
+        const sd = new Date(perm.start_date);
+        if (!entry.startMin || sd < entry.startMin) entry.startMin = sd;
+      }
+      if (perm.end_date) {
+        const ed = new Date(perm.end_date);
+        if (!entry.endMax || ed > entry.endMax) entry.endMax = ed;
+      }
+
+      // garder la plus ancienne date rencontrée
+      if (perm.start_date) {
+        const d = new Date(perm.start_date);
+        if (!firstDate || d < firstDate) firstDate = d;
+      }
     });
 
     // Générer le HTML
-    const rows = Array.from(grouped.values())
+    const groupedValues = Array.from(grouped.values());
+    const rows = groupedValues
       .sort((a, b) => {
         const agentA = agentsMap.get(a.agentId);
         const agentB = agentsMap.get(b.agentId);
@@ -1521,32 +1864,219 @@ async function loadAgentsPermissionsList() {
           ? new Date(entry.month + '-01').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
           : '-';
 
+        const effectLabel = entry.startMin
+          ? entry.startMin.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+          : '-';
+        const expirationLabel = entry.endMax
+          ? entry.endMax.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+          : '-';
+
         const statusBadge = getStatusBadgeForPermission(entry.status);
+        const uniqueReasons = Array.from(new Set((entry.reasons || []).map(r => String(r).trim()).filter(Boolean)));
+        const reasonsHtml = uniqueReasons.length
+          ? uniqueReasons.map(r => `<div class="small text-muted"><i class="bi bi-chat-left-text me-1"></i>${escapeHtml(r)}</div>`).join('')
+          : '<span class="text-muted">-</span>';
 
         return `
           <tr>
             <td><strong>${escapeHtml(agentName)}</strong></td>
             <td>${escapeHtml(projectName)}</td>
             <td>${escapeHtml(monthLabel)}</td>
+            <td>${escapeHtml(effectLabel)}</td>
+            <td>${escapeHtml(expirationLabel)}</td>
             <td>
               <span class="badge bg-primary fs-6">${entry.days} jour${entry.days > 1 ? 's' : ''}</span>
             </td>
             <td>${statusBadge}</td>
+            <td>${reasonsHtml}</td>
           </tr>
         `;
       })
       .join('');
 
     tbody.innerHTML = rows;
+
+    // Mettre à jour les statistiques agrégées
+    const statTotal = document.getElementById('agents-permissions-stat-total');
+    const statDays = document.getElementById('agents-permissions-stat-days');
+    const statMonths = document.getElementById('agents-permissions-stat-months');
+    const statSince = document.getElementById('agents-permissions-stat-since');
+
+    if (statTotal) statTotal.textContent = String(groupedValues.length);
+    if (statDays) statDays.textContent = String(totalDays);
+    if (statMonths) {
+      const uniqueMonths = new Set(groupedValues.map(v => v.month).filter(Boolean));
+      statMonths.textContent = String(uniqueMonths.size);
+    }
+    if (statSince) {
+      statSince.textContent = firstDate
+        ? firstDate.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+        : '—';
+    }
   } catch (error) {
     console.error('Erreur lors du chargement des agents permissionnaires:', error);
     tbody.innerHTML = `
       <tr>
-        <td colspan="5" class="text-center py-4 text-danger">
+        <td colspan="8" class="text-center py-4 text-danger">
           <i class="bi bi-exclamation-triangle me-2"></i>Erreur lors du chargement des données
         </td>
       </tr>
     `;
+  }
+}
+
+// Export HTML imprimable des agents permissionnaires
+function exportPermissionsHTML() {
+  const tableWrapper = document.getElementById('agents-permissions-table-wrapper');
+  if (!tableWrapper) {
+    showMessage('Tableau des agents permissionnaires introuvable', 'error');
+    return;
+  }
+
+  const projectSelect = document.getElementById('agents-permissions-project-filter');
+  const monthSelect = document.getElementById('agents-permissions-month-filter');
+
+  const projectLabel = projectSelect && projectSelect.value
+    ? projectSelect.options[projectSelect.selectedIndex].textContent
+    : 'Tous les projets';
+
+  const monthLabel = monthSelect && monthSelect.value
+    ? monthSelect.options[monthSelect.selectedIndex].textContent
+    : 'Toutes les périodes';
+
+  const totalAgents = document.getElementById('agents-permissions-stat-total')?.textContent || '0';
+  const totalDays = document.getElementById('agents-permissions-stat-days')?.textContent || '0';
+  const monthsCount = document.getElementById('agents-permissions-stat-months')?.textContent || '0';
+  const sinceText = document.getElementById('agents-permissions-stat-since')?.textContent || '—';
+
+  const html = `
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Agents permissionnaires - Presence CCR-B</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body { font-size: 12px; }
+    .report-header {
+      background: linear-gradient(135deg, #0ea5e9 0%, #6366f1 60%, #ec4899 100%);
+      color: white;
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+      border-radius: 8px;
+      text-align: center;
+    }
+    .report-header h1 { font-size: 1.6rem; margin-bottom: .25rem; }
+    .stats-row .card { border-radius: .5rem; }
+    @media print {
+      .no-print { display: none !important; }
+      body { font-size: 10px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container-fluid py-3">
+    <div class="report-header">
+      <h1>Agents permissionnaires</h1>
+      <div>${escapeHtml(projectLabel)} • ${escapeHtml(monthLabel)}</div>
+      <div class="small opacity-75">Export généré le ${new Date().toLocaleString('fr-FR')}</div>
+    </div>
+
+    <div class="row g-3 mb-3 stats-row">
+      <div class="col-md-3 col-6">
+        <div class="card border-0 bg-primary bg-opacity-10 text-center">
+          <div class="card-body py-3">
+            <div class="fw-semibold text-primary small text-uppercase mb-1">Total agents</div>
+            <div class="fs-4 fw-bold">${escapeHtml(totalAgents)}</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-3 col-6">
+        <div class="card border-0 bg-success bg-opacity-10 text-center">
+          <div class="card-body py-3">
+            <div class="fw-semibold text-success small text-uppercase mb-1">Jours approuvés</div>
+            <div class="fs-4 fw-bold">${escapeHtml(totalDays)}</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-3 col-6">
+        <div class="card border-0 bg-warning bg-opacity-10 text-center">
+          <div class="card-body py-3">
+            <div class="fw-semibold text-warning small text-uppercase mb-1">Mois couverts</div>
+            <div class="fs-4 fw-bold">${escapeHtml(monthsCount)}</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-3 col-6">
+        <div class="card border-0 bg-secondary bg-opacity-10 text-center">
+          <div class="card-body py-3">
+            <div class="fw-semibold text-secondary small text-uppercase mb-1">Depuis le</div>
+            <div class="fs-6 fw-bold">${escapeHtml(sinceText)}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    ${tableWrapper.outerHTML}
+
+    <script>
+      window.onload = function() { setTimeout(function() { window.print(); }, 500); };
+    <\/script>
+  </div>
+</body>
+</html>`;
+
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'agents-permissionnaires.html';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+// Export PDF des agents permissionnaires (capture du tableau)
+async function exportPermissionsPDF() {
+  try {
+    const tableWrapper = document.getElementById('agents-permissions-table-wrapper');
+    if (!tableWrapper) {
+      showMessage('Tableau des agents permissionnaires introuvable', 'error');
+      return;
+    }
+
+    if (!window.html2canvas || !window.jspdf) {
+      showMessage('Librairies d’export PDF manquantes (html2canvas/jsPDF)', 'error');
+      return;
+    }
+
+    const canvas = await html2canvas(tableWrapper, {
+      scale: 2,
+      useCORS: true,
+      allowTaint: true
+    });
+
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF('p', 'mm', 'a4');
+
+    const imgData = canvas.toDataURL('image/png');
+    const pageWidth = 210;
+    const margin = 10;
+    const imgWidth = pageWidth - margin * 2;
+    const imgHeight = (canvas.height * imgWidth) / canvas.width;
+
+    pdf.setFontSize(14);
+    pdf.text('Agents permissionnaires - Presence CCR-B', margin, 15);
+
+    pdf.addImage(imgData, 'PNG', margin, 22, imgWidth, imgHeight);
+
+    const fileName = `agents-permissionnaires-${new Date().toISOString().slice(0, 10)}.pdf`;
+    pdf.save(fileName);
+  } catch (error) {
+    console.error('Erreur export PDF permissions:', error);
+    showMessage('Erreur lors de l’export PDF des permissions', 'error');
   }
 }
 

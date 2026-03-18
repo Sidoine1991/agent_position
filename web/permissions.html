@@ -461,17 +461,39 @@
 
               <div class="row mb-4">
                 <div class="col-md-8 mb-3">
-                  <label for="reason" class="form-label fw-bold">
-                    <i class="bi bi-chat-left-text me-2 text-primary"></i>Raison / Motif de la permission <span class="text-danger">*</span>
+                  <label for="reason-select" class="form-label fw-bold">
+                    <i class="bi bi-list-ul me-2 text-primary"></i>Motif de la permission <span class="text-danger">*</span>
+                  </label>
+                  <select id="reason-select" class="form-select form-select-lg mb-3" required>
+                    <option value="">Sélectionnez un motif...</option>
+                    <option value="maladie">🤒 Maladie</option>
+                    <option value="rendez_vous_medical">🏥 Rendez-vous médical</option>
+                    <option value="conges_personnels">🏖️ Congés personnels</option>
+                    <option value="urgence_familiale">👨‍👩‍👧‍👦 Urgence familiale</option>
+                    <option value="mariage">💑 Mariage</option>
+                    <option value="deces_familial">🕊️ Décès familial</option>
+                    <option value="formation">📚 Formation/stage</option>
+                    <option value="mission_professionnelle">💼 Mission professionnelle</option>
+                    <option value="administratif">📋 Démarches administratives</option>
+                    <option value="technique">🔧 Problèmes techniques/logement</option>
+                    <option value="transport">🚗 Problèmes de transport</option>
+                    <option value="autre">📝 Autre (à préciser)</option>
+                  </select>
+                  <div class="invalid-feedback">Veuillez sélectionner un motif.</div>
+                </div>
+              </div>
+
+              <div class="row mb-4">
+                <div class="col-md-8 mb-3">
+                  <label for="reason-details" class="form-label fw-bold">
+                    <i class="bi bi-chat-left-text me-2 text-primary"></i>Détails du motif <span class="text-muted">(optionnel)</span>
                   </label>
                   <textarea
-                    id="reason"
+                    id="reason-details"
                     class="form-control form-control-lg"
                     rows="3"
-                    placeholder="Expliquez clairement la raison de votre absence (ex : maladie, rendez-vous administratif, mission, urgence familiale, etc.)"
-                    required
+                    placeholder="Précisez les détails si nécessaire (ex : nature de la maladie, type de rendez-vous, destination de la mission, etc.)"
                   ></textarea>
-                  <div class="invalid-feedback">Veuillez indiquer la raison de votre demande.</div>
                   <small class="form-text text-muted">
                     Cette information aide votre superviseur à comprendre le contexte et à prendre une décision juste.
                   </small>
@@ -714,43 +736,93 @@
       <div id="agents-permissions-section" class="form-section" style="display: none;">
         <div class="card border-0 shadow-sm">
           <div class="card-header bg-info text-white">
-            <div class="d-flex justify-content-between align-items-center">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
               <h4 class="mb-0">
                 <i class="bi bi-people me-2"></i>Liste des Agents Permissionnaires
               </h4>
-              <div class="d-flex gap-2">
+              <div class="d-flex flex-wrap gap-2 align-items-center">
+                <select id="agents-permissions-project-filter" class="form-select form-select-sm" style="width: auto;">
+                  <option value="">Tous les projets</option>
+                </select>
                 <select id="agents-permissions-month-filter" class="form-select form-select-sm" style="width: auto;">
                   <option value="">Tous les mois</option>
                 </select>
                 <button type="button" class="btn btn-light btn-sm" onclick="loadAgentsPermissionsList()" title="Actualiser">
                   <i class="bi bi-arrow-clockwise"></i>
                 </button>
+                <div class="btn-group btn-group-sm" role="group" aria-label="Export">
+                  <button type="button" class="btn btn-outline-light" onclick="exportPermissionsHTML()" title="Exporter en HTML imprimable">
+                    <i class="bi bi-filetype-html me-1"></i>HTML
+                  </button>
+                  <button type="button" class="btn btn-outline-light" onclick="exportPermissionsPDF()" title="Exporter en PDF">
+                    <i class="bi bi-file-earmark-pdf me-1"></i>PDF
+                  </button>
+                </div>
               </div>
             </div>
           </div>
           <div class="card-body p-0">
-            <div class="table-responsive p-4">
-              <table class="table table-striped table-hover align-middle mb-0">
-                <thead class="table-light">
-                  <tr>
-                    <th><i class="bi bi-person me-1"></i>Agent</th>
-                    <th><i class="bi bi-folder me-1"></i>Projet</th>
-                    <th><i class="bi bi-calendar me-1"></i>Mois</th>
-                    <th><i class="bi bi-calendar-check me-1"></i>Nombre de jours</th>
-                    <th><i class="bi bi-info-circle me-1"></i>Statut</th>
-                  </tr>
-                </thead>
-                <tbody id="agents-permissions-list">
-                  <tr>
-                    <td colspan="5" class="text-center py-4">
-                      <div class="spinner-border text-primary" role="status">
-                        <span class="visually-hidden">Chargement...</span>
-                      </div>
-                      <p class="mt-2 text-muted">Chargement des agents permissionnaires...</p>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+            <div class="p-4">
+              <div class="row g-3 mb-3" id="agents-permissions-stats-row">
+                <div class="col-md-3 col-6">
+                  <div class="card border-0 bg-primary bg-opacity-10 text-center">
+                    <div class="card-body py-3">
+                      <div class="fw-semibold text-primary small text-uppercase mb-1">Total agents</div>
+                      <div class="fs-4 fw-bold" id="agents-permissions-stat-total">0</div>
+                    </div>
+                  </div>
+                </div>
+                <div class="col-md-3 col-6">
+                  <div class="card border-0 bg-success bg-opacity-10 text-center">
+                    <div class="card-body py-3">
+                      <div class="fw-semibold text-success small text-uppercase mb-1">Jours approuvés</div>
+                      <div class="fs-4 fw-bold" id="agents-permissions-stat-days">0</div>
+                    </div>
+                  </div>
+                </div>
+                <div class="col-md-3 col-6">
+                  <div class="card border-0 bg-warning bg-opacity-10 text-center">
+                    <div class="card-body py-3">
+                      <div class="fw-semibold text-warning small text-uppercase mb-1">Mois couverts</div>
+                      <div class="fs-4 fw-bold" id="agents-permissions-stat-months">0</div>
+                    </div>
+                  </div>
+                </div>
+                <div class="col-md-3 col-6">
+                  <div class="card border-0 bg-secondary bg-opacity-10 text-center">
+                    <div class="card-body py-3">
+                      <div class="fw-semibold text-secondary small text-uppercase mb-1">Depuis le</div>
+                      <div class="fs-6 fw-bold" id="agents-permissions-stat-since">—</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="table-responsive" id="agents-permissions-table-wrapper">
+                <table class="table table-striped table-hover align-middle mb-0">
+                  <thead class="table-light">
+                    <tr>
+                      <th><i class="bi bi-person me-1"></i>Agent</th>
+                      <th><i class="bi bi-folder me-1"></i>Projet</th>
+                      <th><i class="bi bi-calendar me-1"></i>Mois</th>
+                      <th><i class="bi bi-calendar-event me-1"></i>Date d'effet</th>
+                      <th><i class="bi bi-calendar-x me-1"></i>Date d'expiration</th>
+                      <th><i class="bi bi-calendar-check me-1"></i>Nombre de jours</th>
+                      <th><i class="bi bi-info-circle me-1"></i>Statut</th>
+                      <th style="min-width: 250px;"><i class="bi bi-chat-left-text me-1"></i>Motif</th>
+                    </tr>
+                  </thead>
+                  <tbody id="agents-permissions-list">
+                    <tr>
+                      <td colspan="8" class="text-center py-4">
+                        <div class="spinner-border text-primary" role="status">
+                          <span class="visually-hidden">Chargement...</span>
+                        </div>
+                        <p class="mt-2 text-muted">Chargement des agents permissionnaires...</p>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         </div>
