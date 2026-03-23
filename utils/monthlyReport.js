@@ -221,8 +221,31 @@ function summarizePresence(checkins, monthContext, missions = []) {
     if (!latest || date > latest) latest = date;
   });
 
-  // Calculer le temps terrain à partir des MISSIONS (date_start -> date_end)
-  let totalFieldTimeMinutes = 0;
+  // Calculer le temps terrain à partir des CHECKINS (prioritaire : durée réellement passée sur le terrain)
+  let totalFieldTimeMinutesFromCheckins = 0;
+  const checkinsByDayForTime = new Map(); // Map<dayKey, number[]>
+  (checkins || []).forEach(checkin => {
+    const rawDate = checkin?.created_at || checkin?.start_time;
+    if (!rawDate) return;
+    const date = new Date(rawDate);
+    if (Number.isNaN(date.getTime())) return;
+    const dayKey = date.toISOString().split('T')[0];
+    if (!checkinsByDayForTime.has(dayKey)) checkinsByDayForTime.set(dayKey, []);
+    checkinsByDayForTime.get(dayKey).push(date.getTime());
+  });
+
+  // Pour chaque jour, calculer le temps entre premier et dernier checkin
+  checkinsByDayForTime.forEach((timestamps) => {
+    if (!Array.isArray(timestamps) || timestamps.length < 2) return;
+    const minTime = Math.min(...timestamps);
+    const maxTime = Math.max(...timestamps);
+    const diffMinutes = (maxTime - minTime) / (1000 * 60);
+    // Limiter à 14h max par jour pour éviter les erreurs de données
+    totalFieldTimeMinutesFromCheckins += Math.min(diffMinutes, 14 * 60);
+  });
+
+  // Calculer le temps terrain à partir des MISSIONS (fallback si checkins insuffisants)
+  let totalFieldTimeMinutesFromMissions = 0;
   let missionsCount = 0;
   let completedMissionsCount = 0;
   const missionDaysSet = new Set();
@@ -261,12 +284,12 @@ function summarizePresence(checkins, monthContext, missions = []) {
       const diffMinutes = (endTime - startTime) / (1000 * 60);
       // Limiter à 14h max par mission
       const cappedMinutes = Math.min(diffMinutes, 14 * 60);
-      totalFieldTimeMinutes += cappedMinutes;
+      totalFieldTimeMinutesFromMissions += cappedMinutes;
       missionHours = cappedMinutes / 60;
     } else if (mission.duration_minutes && Number.isFinite(Number(mission.duration_minutes))) {
       // Utiliser duration_minutes si disponible
       const cappedMinutes = Math.min(Number(mission.duration_minutes), 14 * 60);
-      totalFieldTimeMinutes += cappedMinutes;
+      totalFieldTimeMinutesFromMissions += cappedMinutes;
       missionHours = cappedMinutes / 60;
     }
 
@@ -292,36 +315,10 @@ function summarizePresence(checkins, monthContext, missions = []) {
     }
   });
 
-  // Si pas de temps terrain calculé depuis les missions, calculer depuis les checkins
-  // (temps entre premier et dernier checkin de chaque jour)
-  if (totalFieldTimeMinutes === 0 && checkins && checkins.length > 0) {
-    const checkinsByDay = new Map();
-
-    checkins.forEach(checkin => {
-      const rawDate = checkin?.created_at || checkin?.start_time;
-      if (rawDate) {
-        const date = new Date(rawDate);
-        if (!Number.isNaN(date.getTime())) {
-          const dayKey = date.toISOString().split('T')[0];
-          if (!checkinsByDay.has(dayKey)) {
-            checkinsByDay.set(dayKey, []);
-          }
-          checkinsByDay.get(dayKey).push(date.getTime());
-        }
-      }
-    });
-
-    // Pour chaque jour, calculer le temps entre premier et dernier checkin
-    checkinsByDay.forEach((timestamps) => {
-      if (timestamps.length >= 2) {
-        const minTime = Math.min(...timestamps);
-        const maxTime = Math.max(...timestamps);
-        const diffMinutes = (maxTime - minTime) / (1000 * 60);
-        // Limiter à 14h max par jour
-        totalFieldTimeMinutes += Math.min(diffMinutes, 14 * 60);
-      }
-    });
-  }
+  // Choisir la source : checkins si calculés, sinon missions
+  const totalFieldTimeMinutes = totalFieldTimeMinutesFromCheckins > 0
+    ? totalFieldTimeMinutesFromCheckins
+    : totalFieldTimeMinutesFromMissions;
 
   const fieldTimeHours = Math.round((totalFieldTimeMinutes / 60) * 10) / 10;
 
@@ -907,8 +904,30 @@ async function buildProjectRanking(supabaseClient, targetAgentId, monthContext) 
           }
         });
 
-        // Calculer le temps terrain à partir des MISSIONS
-        let totalFieldTimeMinutes = 0;
+        // Calculer le temps terrain à partir des CHECKINS (prioritaire : durée réellement passée)
+        let totalFieldTimeMinutesFromCheckins = 0;
+        const checkinsByDayForTime = new Map(); // Map<dayKey, number[]>
+        (checkins || []).forEach(checkin => {
+          const rawDate = checkin.start_time || checkin.created_at;
+          if (!rawDate) return;
+          const date = new Date(rawDate);
+          if (Number.isNaN(date.getTime())) return;
+          const dayKey = date.toISOString().split('T')[0];
+          if (!checkinsByDayForTime.has(dayKey)) checkinsByDayForTime.set(dayKey, []);
+          checkinsByDayForTime.get(dayKey).push(date.getTime());
+        });
+
+        checkinsByDayForTime.forEach((timestamps) => {
+          if (!Array.isArray(timestamps) || timestamps.length < 2) return;
+          const minTime = Math.min(...timestamps);
+          const maxTime = Math.max(...timestamps);
+          const diffMinutes = (maxTime - minTime) / (1000 * 60);
+          // Limiter à 14h max par jour
+          totalFieldTimeMinutesFromCheckins += Math.min(diffMinutes, 14 * 60);
+        });
+
+        // Calculer le temps terrain à partir des MISSIONS (fallback)
+        let totalFieldTimeMinutesFromMissions = 0;
         let missionsCount = 0;
         let completedMissionsCount = 0;
 
@@ -932,43 +951,15 @@ async function buildProjectRanking(supabaseClient, targetAgentId, monthContext) 
           if (startTime && endTime && endTime > startTime) {
             const diffMinutes = (endTime - startTime) / (1000 * 60);
             // Limiter à 14h max par mission (pour éviter les erreurs de données)
-            totalFieldTimeMinutes += Math.min(diffMinutes, 14 * 60);
+            totalFieldTimeMinutesFromMissions += Math.min(diffMinutes, 14 * 60);
           } else if (mission.duration_minutes && Number.isFinite(Number(mission.duration_minutes))) {
             // Utiliser duration_minutes si disponible
-            totalFieldTimeMinutes += Math.min(Number(mission.duration_minutes), 14 * 60);
+            totalFieldTimeMinutesFromMissions += Math.min(Number(mission.duration_minutes), 14 * 60);
           }
         });
-
-        // Si pas de temps terrain calculé depuis les missions, calculer depuis les checkins
-        // (temps entre premier et dernier checkin de chaque jour)
-        if (totalFieldTimeMinutes === 0 && checkins && checkins.length > 0) {
-          const checkinsByDay = new Map();
-
-          (checkins || []).forEach(checkin => {
-            const rawDate = checkin.start_time || checkin.created_at;
-            if (rawDate) {
-              const date = new Date(rawDate);
-              if (!Number.isNaN(date.getTime())) {
-                const dayKey = date.toISOString().split('T')[0];
-                if (!checkinsByDay.has(dayKey)) {
-                  checkinsByDay.set(dayKey, []);
-                }
-                checkinsByDay.get(dayKey).push(date.getTime());
-              }
-            }
-          });
-
-          // Pour chaque jour, calculer le temps entre premier et dernier checkin
-          checkinsByDay.forEach((timestamps, dayKey) => {
-            if (timestamps.length >= 2) {
-              const minTime = Math.min(...timestamps);
-              const maxTime = Math.max(...timestamps);
-              const diffMinutes = (maxTime - minTime) / (1000 * 60);
-              // Limiter à 14h max par jour
-              totalFieldTimeMinutes += Math.min(diffMinutes, 14 * 60);
-            }
-          });
-        }
+        const totalFieldTimeMinutes = totalFieldTimeMinutesFromCheckins > 0
+          ? totalFieldTimeMinutesFromCheckins
+          : totalFieldTimeMinutesFromMissions;
 
         const fieldTimeHours = Math.round((totalFieldTimeMinutes / 60) * 10) / 10;
 
@@ -2423,22 +2414,15 @@ async function buildAgentMonthlyReport({
             };
 
             // Pour le temps terrain, utiliser la valeur de presence si elle est > 0
-            // Sinon, garder la valeur du classement (qui peut être > 0 si calculée différemment)
-            if (Number.isFinite(presence.fieldTimeHours) && presence.fieldTimeHours > 0) {
-              updatedEntry.fieldTimeHours = presence.fieldTimeHours;
-              updatedEntry.avgFieldTimePerDay = Number.isFinite(presence.avgFieldTimePerDay)
-                ? presence.avgFieldTimePerDay
-                : (entry.avgFieldTimePerDay || 0);
-            } else if (entry.fieldTimeHours > 0) {
-              // Si presence.fieldTimeHours est à 0 mais que le classement a une valeur > 0,
-              // utiliser la valeur du classement (elle a été calculée différemment et peut être correcte)
-              updatedEntry.fieldTimeHours = entry.fieldTimeHours;
-              updatedEntry.avgFieldTimePerDay = entry.avgFieldTimePerDay || 0;
-            } else {
-              // Si les deux sont à 0, utiliser 0
-              updatedEntry.fieldTimeHours = 0;
-              updatedEntry.avgFieldTimePerDay = 0;
-            }
+          // IMPORTANT: ne jamais retomber sur le classement (planifié) si le temps terrain réel calculé vaut 0.
+          // Ainsi, "Temps Terrain" reflète bien la somme des durées réellement passées sur les jours de présence,
+          // et n'affiche pas le temps planifié quand les missions/checkins ne permettent pas de calculer.
+          updatedEntry.fieldTimeHours = Number.isFinite(presence.fieldTimeHours)
+            ? presence.fieldTimeHours
+            : 0;
+          updatedEntry.avgFieldTimePerDay = Number.isFinite(presence.avgFieldTimePerDay)
+            ? presence.avgFieldTimePerDay
+            : 0;
 
             return updatedEntry;
           }

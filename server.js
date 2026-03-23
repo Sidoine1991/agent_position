@@ -55,9 +55,10 @@ const supabaseConfig = {
     schema: 'public'
   },
   global: {
-    headers: {
-      'Connection': 'keep-alive'
-    }
+    // DÉSACTIVÉ pour permettre le sleep sur Render
+    // headers: {
+    //   'Connection': 'keep-alive'
+    // }
   }
 };
 
@@ -1673,39 +1674,27 @@ app.use(async (req, res, next) => {
 let lastQuotaErrorLog = 0;
 const QUOTA_ERROR_LOG_INTERVAL = 5 * 60 * 1000; // Log toutes les 5 minutes max
 
-setInterval(async () => {
-  try {
-    const inactiveTime = new Date(Date.now() - 5 * 60 * 1000).toISOString(); // 5 minutes d'inactivité
-
-    const { error } = await supabaseClient
-      .from('user_presence')
-      .update({ status: 'offline' })
-      .lt('last_seen', inactiveTime)
-      .eq('status', 'online');
-
-    if (error) {
-      // Vérifier si c'est une erreur de quota de stockage
-      const isQuotaError = error.message && error.message.includes('exceed_storage_size_quota');
-      
-      if (isQuotaError) {
-        const now = Date.now();
-        // Ne logger qu'une fois toutes les 5 minutes pour éviter le spam
-        if (now - lastQuotaErrorLog > QUOTA_ERROR_LOG_INTERVAL) {
-          console.warn('⚠️  Quota de stockage Supabase dépassé - La mise à jour des utilisateurs inactifs est suspendue. Contactez le support Supabase: https://supabase.help');
-          lastQuotaErrorLog = now;
-        }
-      } else {
-        // Autres erreurs sont loggées normalement
-        console.error('Erreur lors de la mise à jour des utilisateurs inactifs:', error);
-      }
-    } else {
-      // Réinitialiser le compteur si l'opération réussit
-      lastQuotaErrorLog = 0;
-    }
-  } catch (e) {
-    console.error('Erreur dans la tâche planifiée de présence:', e);
-  }
-}, 60000); // Toutes les minutes
+// DÉSACTIVÉ pour permettre le sleep sur Render
+// setInterval(async () => {
+//   try {
+//     const inactiveTime = new Date(Date.now() - 5 * 60 * 1000).toISOString(); // 5 minutes d'inactivité
+//     const { error } = await supabaseClient
+//       .from('user_presence')
+//       .update({ status: 'offline' })
+//       .lt('last_seen', inactiveTime)
+//       .eq('status', 'online');
+// 
+//     if (error) {
+//       const isQuotaError = error.message && error.message.includes('exceed_storage_size_quota');
+//       if (isQuotaError && Date.now() - lastQuotaErrorLog > QUOTA_ERROR_LOG_INTERVAL) {
+//         console.warn('⚠️ Erreur de quota Supabase ignorée (nettoyage automatique)');
+//         lastQuotaErrorLog = Date.now();
+//       }
+//     }
+//   } catch (error) {
+//     console.error('Erreur nettoyage automatique:', error);
+//   }
+// }, 5 * 60 * 1000); // Toutes les 5 minutes
 
 // Sécurité
 if (process.env.NODE_ENV !== 'test') {
@@ -13823,60 +13812,23 @@ const server = app.listen(PORT, () => {
 });
 
 // WebSocket Server (for real-time features like messaging)
-const WebSocket = require('ws');
+// DÉSACTIVÉ pour permettre le sleep sur Render - décommenter si besoin
+// const WebSocket = require('ws');
+// const wss = new WebSocket.Server({ server });
+// const wssInstance = wss;
 
-// Initialiser le serveur WebSocket avec le serveur HTTP
-const wss = new WebSocket.Server({ server });
-// Expose instance for other handlers
-const wssInstance = wss;
+// Instance vide pour éviter les erreurs
+const wssInstance = null;
 
 // Simple broadcast helper
 function broadcastRealtime(event) {
   if (!event || !event.type) return;
-
-  try {
-    const payload = JSON.stringify(event);
-    wssInstance.clients.forEach(client => {
-      if (client && client.readyState === WebSocket.OPEN) {
-        try { client.send(payload); } catch (e) { console.error('Error sending WebSocket message:', e); }
-      }
-    });
-  } catch (e) {
-    console.error('Broadcast error:', e);
-  }
+  
+  // WebSocket désactivé - pas de broadcast en temps réel
+  console.log('Broadcast désactivé (WebSocket off):', event.type);
 };
 
-wss.on('connection', (ws) => {
-  console.log('Client connected via WebSocket');
-
-  ws.on('message', async (raw) => {
-    try {
-      const msg = JSON.parse(String(raw || '{}'));
-      if (msg && msg.type === 'message' && msg.payload) {
-        // Optionnel: prise en charge d'envoi via WS (fallback REST existe déjà)
-        broadcastRealtime({ type: 'message', payload: msg.payload });
-      } else if (msg && msg.type === 'ping') {
-        try {
-          ws.send(JSON.stringify({ type: 'pong', timestamp: Date.now() }));
-        } catch (e) {
-          console.error('Error sending pong:', e);
-        }
-      }
-    } catch (e) {
-      console.error('Error processing WebSocket message:', e);
-    }
-  });
-
-  ws.on('close', () => {
-    console.log('Client disconnected from WebSocket');
-  });
-
-  ws.on('error', (error) => {
-    console.error('WebSocket error:', error);
-  });
-});
-
-// Export the app and WebSocket server for testing and other modules
-module.exports = { app, server, wss, wssInstance };
+// Export the app and server for testing and other modules
+module.exports = { app, server, wssInstance };
 
 // End of file
