@@ -37,7 +37,7 @@ const GEMINI_MODEL = (typeof process !== 'undefined' && process.env && process.e
   : 'gemini-1.5-flash';
 const MAX_ACTIVITIES_PREVIEW = 200;
 const MAX_LOCATIONS = 6;
-const MAX_PHOTOS = 20;
+const MAX_PHOTOS = 50;
 
 function normalizeStatusValue(value) {
   if (!value) return '';
@@ -244,7 +244,7 @@ function summarizePresence(checkins, monthContext, missions = []) {
     totalFieldTimeMinutesFromCheckins += Math.min(diffMinutes, 14 * 60);
   });
 
-  // Calculer le temps terrain à partir des MISSIONS (fallback si checkins insuffisants)
+  // Calculer le temps terrain à partir des MISSIONS (utilise duree_mission pré-calculée)
   let totalFieldTimeMinutesFromMissions = 0;
   let missionsCount = 0;
   let completedMissionsCount = 0;
@@ -253,22 +253,49 @@ function summarizePresence(checkins, monthContext, missions = []) {
   // Nouveau : Grouper les missions par jour pour le détail quotidien
   const missionsByDay = new Map();
 
-  (missions || []).forEach(mission => {
-    // Utiliser date_start et date_end pour le temps terrain (les champs start_time/end_time sont souvent null)
-    const startTime = mission.date_start ? new Date(mission.date_start) : null;
-    const endTime = mission.date_end ? new Date(mission.date_end) : null;
+  (missions || []).forEach((mission, index) => {
+    // Log détaillé pour chaque mission
+    console.log(`🔍 DEBUG Mission ${index + 1}:`, {
+      id: mission.id,
+      agent_id: mission.agent_id,
+      date_start: mission.date_start,
+      date_end: mission.date_end,
+      start_time: mission.start_time,
+      end_time: mission.end_time,
+      duree_mission: mission.duree_mission,
+      status: mission.status
+    });
 
-    if (startTime && !Number.isNaN(startTime.getTime())) {
-      const dayKey = startTime.toISOString().split('T')[0];
-      missionDaysSet.add(dayKey);
-      workedDaysSet.add(dayKey); // Ajouter aussi aux jours travaillés
-
-      // Initialiser le jour dans le Map si nécessaire
-      if (!missionsByDay.has(dayKey)) {
-        missionsByDay.set(dayKey, {
-          date: dayKey,
-          missions: [],
-          totalHours: 0
+    // Utiliser duree_mission si disponible, sinon calculer depuis les horaires
+    let missionHours = 0;
+    
+    if (mission.duree_mission && Number.isFinite(Number(mission.duree_mission))) {
+      // Utiliser la durée pré-calculée
+      missionHours = Number(mission.duree_mission);
+      totalFieldTimeMinutesFromMissions += missionHours * 60;
+      
+      console.log(`⏱️ Mission ${index + 1} - Durée pré-calculée:`, {
+        duree_mission: mission.duree_mission,
+        missionHours,
+        totalFieldTimeMinutesFromMissions
+      });
+    } else {
+      // Fallback: calculer manuellement si duree_mission n'est pas disponible
+      const startTime = mission.start_time ? new Date(mission.start_time) : (mission.date_start ? new Date(mission.date_start) : null);
+      const endTime = mission.end_time ? new Date(mission.end_time) : (mission.date_end ? new Date(mission.date_end) : null);
+      
+      if (startTime && endTime && endTime > startTime) {
+        const diffMinutes = (endTime - startTime) / (1000 * 60);
+        const cappedMinutes = Math.min(diffMinutes, 14 * 60);
+        totalFieldTimeMinutesFromMissions += cappedMinutes;
+        missionHours = cappedMinutes / 60;
+        
+        console.log(`⏱️ Mission ${index + 1} - Calcul manuel:`, {
+          startTime: startTime.toISOString(),
+          endTime: endTime.toISOString(),
+          diffMinutes,
+          missionHours,
+          totalFieldTimeMinutesFromMissions
         });
       }
     }
@@ -278,30 +305,27 @@ function summarizePresence(checkins, monthContext, missions = []) {
       completedMissionsCount++;
     }
 
-    // Calculer le temps terrain pour cette mission (date_start -> date_end)
-    let missionHours = 0;
-    if (startTime && endTime && endTime > startTime) {
-      const diffMinutes = (endTime - startTime) / (1000 * 60);
-      // Limiter à 14h max par mission
-      const cappedMinutes = Math.min(diffMinutes, 14 * 60);
-      totalFieldTimeMinutesFromMissions += cappedMinutes;
-      missionHours = cappedMinutes / 60;
-    } else if (mission.duration_minutes && Number.isFinite(Number(mission.duration_minutes))) {
-      // Utiliser duration_minutes si disponible
-      const cappedMinutes = Math.min(Number(mission.duration_minutes), 14 * 60);
-      totalFieldTimeMinutesFromMissions += cappedMinutes;
-      missionHours = cappedMinutes / 60;
-    }
-
     // Ajouter la mission au jour correspondant
-    if (startTime && !Number.isNaN(startTime.getTime())) {
-      const dayKey = startTime.toISOString().split('T')[0];
+    const dayKey = mission.date_start ? mission.date_start.split('T')[0] : null;
+    if (dayKey) {
+      missionDaysSet.add(dayKey);
+      workedDaysSet.add(dayKey);
+
+      // Initialiser le jour dans le Map si nécessaire
+      if (!missionsByDay.has(dayKey)) {
+        missionsByDay.set(dayKey, {
+          date: dayKey,
+          missions: [],
+          totalHours: 0
+        });
+      }
+
       const dayData = missionsByDay.get(dayKey);
       if (dayData) {
         dayData.missions.push({
           id: mission.id,
-          startTime: startTime.toISOString(),
-          endTime: endTime ? endTime.toISOString() : null,
+          startTime: mission.start_time || mission.date_start,
+          endTime: mission.end_time || mission.date_end,
           hours: missionHours,
           status: mission.status || 'active',
           commune: mission.commune || null,
@@ -315,12 +339,26 @@ function summarizePresence(checkins, monthContext, missions = []) {
     }
   });
 
-  // Choisir la source : checkins si calculés, sinon missions
+  // Choisir la source : PRIORITÉ AUX CHECKINS (qui existent vraiment)
   const totalFieldTimeMinutes = totalFieldTimeMinutesFromCheckins > 0
     ? totalFieldTimeMinutesFromCheckins
     : totalFieldTimeMinutesFromMissions;
 
   const fieldTimeHours = Math.round((totalFieldTimeMinutes / 60) * 10) / 10;
+
+  // Log de débogage pour le temps terrain
+  console.log('🕐 DEBUG Temps terrain calculé:', {
+    totalFieldTimeMinutesFromCheckins,
+    totalFieldTimeMinutesFromMissions,
+    totalFieldTimeMinutes,
+    fieldTimeHours,
+    missionsCount,
+    checkinsCount: checkins.length,
+    source: totalFieldTimeMinutesFromCheckins > 0 ? 'checkins' : 'missions',
+    message: totalFieldTimeMinutesFromCheckins > 0 
+      ? '✅ Temps calculé depuis les checkins' 
+      : '⚠️ Pas de temps calculable (checkins ou missions vides)'
+  });
 
   // Calculer le temps moyen par jour de présence
   const daysWithPresence = workedDaysSet.size || 1;
@@ -652,6 +690,8 @@ function summarizePhotos(checkins = []) {
   let photosFound = 0;
   let photosSkipped = 0;
 
+  console.log(`📸 Analyse de ${checkins.length} check-ins pour trouver des photos...`);
+
   checkins.forEach(checkin => {
     if (!checkin) {
       photosSkipped++;
@@ -659,13 +699,17 @@ function summarizePhotos(checkins = []) {
     }
 
     // Essayer différents champs pour l'URL de la photo
-    const photoUrl = checkin.photo_url ||
+    const rawPhotoUrl = checkin.photo_url ||
       checkin.photo_path ||
       checkin.photoUrl ||
       checkin.file_url ||
-      checkin.imageUrl;
+      checkin.imageUrl ||
+      checkin.checkin_photo_url ||
+      checkin.validation_photo_url;
 
-    if (!photoUrl) {
+    const photoUrl = normalizePhotoUrl(rawPhotoUrl);
+
+    if (!photoUrl || photoUrl === 'null' || photoUrl === 'undefined') {
       photosSkipped++;
       return;
     }
@@ -680,6 +724,7 @@ function summarizePhotos(checkins = []) {
       checkin.start_time ||
       checkin.checkin_timestamp ||  // Ajout pour presence_validations
       checkin.taken_at ||
+      checkin.validation_timestamp ||
       null;
     const parsedDate = rawDate ? new Date(rawDate) : null;
 
@@ -687,22 +732,25 @@ function summarizePhotos(checkins = []) {
     const locationLabel =
       checkin.location_name ||
       checkin.checkin_location_name ||
+      checkin.validation_location_name ||
       checkin.address ||
       [checkin.commune, checkin.village].filter(Boolean).join(', ') ||
-      null;
+      'Localisation inconnue';
 
     // Extraire les coordonnées GPS
     const lat = pickNumber(
       checkin.lat,
       checkin.latitude,
       checkin.location_lat,
-      checkin.checkin_lat
+      checkin.checkin_lat,
+      checkin.validation_lat
     );
     const lon = pickNumber(
       checkin.lon,
       checkin.longitude,
       checkin.location_lng,
-      checkin.checkin_lng
+      checkin.checkin_lng,
+      checkin.validation_lng
     );
 
     uniquePhotos.set(photoUrl, {
@@ -711,15 +759,16 @@ function summarizePhotos(checkins = []) {
       photoUrl: photoUrl,
       date: parsedDate && Number.isFinite(parsedDate.getTime()) ? parsedDate.toISOString() : rawDate,
       taken_at: parsedDate && Number.isFinite(parsedDate.getTime()) ? parsedDate.toISOString() : rawDate,
-      note: checkin.note || checkin.notes || checkin.description || '',
-      caption: checkin.note || checkin.notes || checkin.description || 'Photo de terrain',
+      note: checkin.note || checkin.notes || checkin.description || checkin.validation_note || checkin.validation_notes || 'Photo de terrain',
+      caption: checkin.note || checkin.notes || checkin.description || checkin.validation_note || checkin.validation_notes || 'Photo de terrain',
       location: locationLabel,
       address: checkin.address || null,
       commune: checkin.commune || null,
       village: checkin.village || null,
       lat,
       lon,
-      missionId: checkin.mission_id || checkin.missionId || null
+      missionId: checkin.mission_id || checkin.missionId || null,
+      checkinId: checkin.id || checkin.checkin_id || null
     });
     photosFound++;
   });
@@ -733,7 +782,57 @@ function summarizePhotos(checkins = []) {
 
   console.log(`📸 Photos retournées: ${sortedPhotos.length} (limite: ${MAX_PHOTOS})`);
 
+  // Si aucune photo trouvée, essayer de chercher dans d'autres sources
+  if (sortedPhotos.length === 0) {
+    console.log('⚠️ Aucune photo trouvée dans les check-ins, tentative de recherche étendue...');
+  }
+
   return sortedPhotos;
+}
+
+function normalizePhotoUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+
+  // URL déjà complète
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+
+  // URL storage absolue sans host
+  if (trimmed.startsWith('/storage/v1/object/public/')) {
+    const base = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
+    return base ? `${base}${trimmed}` : trimmed;
+  }
+
+  // Chemin relatif vers bucket photos (cas fréquent: checkins/..../image.jpg)
+  const base = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
+  if (base) {
+    const cleanPath = trimmed.replace(/^\/+/, '');
+    return `${base}/storage/v1/object/public/photos/${cleanPath}`;
+  }
+
+  return trimmed;
+}
+
+function isDateInMonthRange(dateValue, monthContext) {
+  if (!dateValue || !monthContext?.startIso || !monthContext?.endIso) return false;
+  const dateTs = new Date(dateValue).getTime();
+  const startTs = new Date(monthContext.startIso).getTime();
+  const endTs = new Date(monthContext.endIso).getTime();
+  if (!Number.isFinite(dateTs) || !Number.isFinite(startTs) || !Number.isFinite(endTs)) return false;
+  return dateTs >= startTs && dateTs <= endTs;
+}
+
+function selectMonthlyPhotos(photos = [], monthContext, maxPhotos = 2) {
+  const safePhotos = Array.isArray(photos) ? photos : [];
+  const monthlyPhotos = safePhotos.filter((photo) => {
+    const photoDate = photo?.date || photo?.created_at || photo?.taken_at || photo?.timestamp;
+    return isDateInMonthRange(photoDate, monthContext);
+  });
+
+  // Prioriser les photos du mois demandé; fallback sinon sur les plus récentes.
+  const source = monthlyPhotos.length > 0 ? monthlyPhotos : safePhotos;
+  return source.slice(0, maxPhotos);
 }
 
 async function buildProjectRanking(supabaseClient, targetAgentId, monthContext) {
@@ -1505,6 +1604,247 @@ async function fetchMonthlyPermissions(supabaseClient, agentId, monthContext) {
   }
 }
 
+// ===== SYSTÈME DE BENCHMARKING INTELLIGENT =====
+
+/**
+ * Calcule les benchmarks de performance pour un agent
+ */
+function calculateAgentBenchmark(agentData, allAgentsData = []) {
+  const benchmarks = {
+    presence: {
+      current: agentData.presenceRate || 0,
+      percentile: 0,
+      rank: 0,
+      total: allAgentsData.length,
+      topPerformers: [],
+      average: 0
+    },
+    fieldTime: {
+      current: agentData.fieldTimeHours || 0,
+      percentile: 0,
+      rank: 0,
+      total: allAgentsData.length,
+      topPerformers: [],
+      average: 0
+    },
+    efficiency: {
+      current: agentData.efficiencyHours || 0,
+      percentile: 0,
+      rank: 0,
+      total: allAgentsData.length,
+      topPerformers: [],
+      average: 0
+    },
+    composite: {
+      current: agentData.compositeScore || 0,
+      percentile: 0,
+      rank: 0,
+      total: allAgentsData.length,
+      topPerformers: [],
+      average: 0
+    }
+  };
+
+  if (allAgentsData.length === 0) return benchmarks;
+
+  // Calculer les percentiles pour chaque indicateur
+  ['presence', 'fieldTime', 'efficiency', 'composite'].forEach(metric => {
+    const values = allAgentsData.map(agent => {
+      switch(metric) {
+        case 'presence': return agent.presenceRate || 0;
+        case 'fieldTime': return agent.fieldTimeHours || 0;
+        case 'efficiency': return agent.efficiencyHours || 0;
+        case 'composite': return agent.compositeScore || 0;
+        default: return 0;
+      }
+    }).sort((a, b) => b - a);
+
+    const currentValue = benchmarks[metric].current;
+    const rank = values.findIndex(v => v >= currentValue) + 1;
+    const percentile = ((values.length - rank) / values.length) * 100;
+    const average = values.reduce((sum, val) => sum + val, 0) / values.length;
+    
+    benchmarks[metric].rank = rank;
+    benchmarks[metric].percentile = Math.round(percentile);
+    benchmarks[metric].average = Math.round(average * 10) / 10;
+    
+    // Top 10% performers
+    const topThreshold = Math.ceil(values.length * 0.1);
+    benchmarks[metric].topPerformers = values.slice(0, topThreshold);
+  });
+
+  return benchmarks;
+}
+
+/**
+ * Génère des recommandations basées sur le benchmarking
+ */
+function generateBenchmarkRecommendations(benchmarks, agentName) {
+  const recommendations = [];
+
+  // Analyse de chaque indicateur
+  Object.entries(benchmarks).forEach(([metric, data]) => {
+    const metricNames = {
+      presence: 'Présence',
+      fieldTime: 'Temps terrain',
+      efficiency: 'Efficacité',
+      composite: 'Performance globale'
+    };
+
+    const current = data.current;
+    const percentile = data.percentile;
+    const average = data.average;
+    const name = metricNames[metric];
+
+    if (percentile >= 80) {
+      recommendations.push(`🏆 EXCELLENCE : Votre ${name.toLowerCase()} (${current}) est dans le top 20% ! Continuez sur cette voie.`);
+    } else if (percentile >= 60) {
+      recommendations.push(`✅ BON : Votre ${name.toLowerCase()} (${current}) est au-dessus de la moyenne (${average}).`);
+    } else if (percentile >= 40) {
+      recommendations.push(`⚠️ MOYEN : Votre ${name.toLowerCase()} (${current}) est proche de la moyenne (${average}).`);
+    } else {
+      recommendations.push(`📈 PROGRÈS : Votre ${name.toLowerCase()} (${current}) peut s'améliorer. La moyenne est ${average}.`);
+    }
+  });
+
+  // Recommandations stratégiques basées sur les faiblesses
+  const weakMetrics = Object.entries(benchmarks)
+    .filter(([_, data]) => data.percentile < 50)
+    .sort(([,a], [,b]) => a.percentile - b.percentile);
+
+  if (weakMetrics.length > 0) {
+    const weakest = weakMetrics[0][1];
+    const metricName = weakMetrics[0][0];
+    
+    switch(metricName) {
+      case 'presence':
+        recommendations.push(`🎯 OBJECTIF PRIORITAIRE : Améliorez votre présence. Fixez-vous ${Math.round(average + 5)}% ce mois.`);
+        break;
+      case 'fieldTime':
+        recommendations.push(`🎯 OBJECTIF PRIORITAIRE : Augmentez votre temps terrain. Visez ${Math.round(average + 2)}h par jour.`);
+        break;
+      case 'efficiency':
+        recommendations.push(`🎯 OBJECTIF PRIORITAIRE : Optimisez votre efficacité. Ciblez ${Math.round(average + 0.5)}h par activité.`);
+        break;
+      case 'composite':
+        recommendations.push(`🎯 OBJECTIF PRIORITAIRE : Améliorez votre performance globale. Focus sur les indicateurs faibles.`);
+        break;
+    }
+  }
+
+  // Message de motivation global
+  const overallPercentile = benchmarks.composite.percentile;
+  if (overallPercentile >= 80) {
+    recommendations.push(`🌟 PERFORMANCE EXCEPTIONNELLE : ${agentName} fait partie des agents les plus performants !`);
+  } else if (overallPercentile >= 60) {
+    recommendations.push(`💪 PERFORMANCE SOLIDE : ${agentName} est dans la moitié supérieure des agents.`);
+  } else {
+    recommendations.push(`🚀 POTENTIEL DE CROISSANCE : ${agentName} a un grand potentiel d'amélioration !`);
+  }
+
+  return recommendations.slice(0, 6); // Limiter à 6 recommandations maximum
+}
+
+/**
+ * Génère le plan d'action personnalisé
+ */
+function generatePersonalizedActionPlan(benchmarks, agentName, month) {
+  const actionPlan = {
+    title: `Plan d'Action Personnalisé - ${month}`,
+    agentName,
+    objectives: [],
+    timeline: [],
+    kpis: []
+  };
+
+  // Objectifs basés sur les faiblesses identifiées
+  const weakMetrics = Object.entries(benchmarks)
+    .filter(([_, data]) => data.percentile < 60)
+    .sort(([,a], [,b]) => a.percentile - b.percentile);
+
+  weakMetrics.forEach(([metric, data], index) => {
+    const metricNames = {
+      presence: 'Présence',
+      fieldTime: 'Temps terrain',
+      efficiency: 'Efficacité',
+      composite: 'Performance globale'
+    };
+
+    const current = data.current;
+    const target = data.average + (data.average * 0.1); // Cible : moyenne + 10%
+    const metricName = metricNames[metric];
+
+    actionPlan.objectives.push({
+      id: index + 1,
+      title: `Améliorer la ${metricName.toLowerCase()}`,
+      current: current,
+      target: Math.round(target * 10) / 10,
+      priority: index === 0 ? 'HIGH' : 'MEDIUM',
+      actions: getMetricActions(metric, current, target)
+    });
+
+    actionPlan.kpis.push({
+      metric: metricName,
+      current: current,
+      target: Math.round(target * 10) / 10,
+      unit: metric === 'efficiency' ? 'h/activité' : metric === 'presence' ? '%' : 'h'
+    });
+  });
+
+  // Timeline sur 4 semaines
+  const weeks = ['Semaine 1', 'Semaine 2', 'Semaine 3', 'Semaine 4'];
+  actionPlan.timeline = weeks.map((week, index) => ({
+    week,
+    focus: index < actionPlan.objectives.length ? actionPlan.objectives[index].title : 'Consolidation',
+    milestones: generateWeekMilestones(actionPlan.objectives, index)
+  }));
+
+  return actionPlan;
+}
+
+function getMetricActions(metric, current, target) {
+  const actions = {
+    presence: [
+      'Planifier des rappels quotidiens de check-in',
+      'Définir des horaires fixes de début/fin de journée',
+      'Anticiper les absences et planifier des récupérations'
+    ],
+    fieldTime: [
+      'Optimiser les trajets entre missions',
+      'Regrouper les missions par zone géographique',
+      'Éviter les temps morts entre les activités'
+    ],
+    efficiency: [
+      'Préparer les missions la veille',
+      'Utiliser les outils de planification intelligents',
+      'Prioriser les activités à fort impact'
+    ],
+    composite: [
+      'Suivre régulièrement tous les indicateurs',
+      'Demander du feedback aux superviseurs',
+      'Partager les meilleures pratiques avec les collègues'
+    ]
+  };
+
+  return actions[metric] || ['Améliorer la performance globale'];
+}
+
+function generateWeekMilestones(objectives, weekIndex) {
+  const milestones = [];
+  
+  objectives.forEach((obj, index) => {
+    if (index === weekIndex) {
+      milestones.push(`Lancement : ${obj.title}`);
+    } else if (index < weekIndex) {
+      milestones.push(`Suivi : ${obj.title}`);
+    } else {
+      milestones.push(`Préparation : ${obj.title}`);
+    }
+  });
+
+  return milestones;
+}
+
 function buildSuggestions({ presence, activities, objectives, photos }) {
   const suggestions = [];
 
@@ -1868,7 +2208,7 @@ async function buildAgentMonthlyReport({
     try {
       const { data: validationsData, error: validationsError } = await supabaseClient
         .from('presence_validations')
-        .select('id, user_id, checkin_timestamp, checkin_lat, checkin_lng, checkin_location_name, photo_url, reference_lat, reference_lng, distance_from_reference_m, validation_status, notes')
+        .select('id, user_id, checkin_timestamp, checkin_lat, checkin_lng, checkin_location_name, photo_url, reference_lat, reference_lng, distance_from_reference_m, validation_status, validation_notes')
         .eq('user_id', targetAgentId)
         .gte('checkin_timestamp', monthContext.startIso)
         .lte('checkin_timestamp', monthContext.endIso)
@@ -1916,7 +2256,7 @@ async function buildAgentMonthlyReport({
               lon: validation.checkin_lng,
               location_name: validation.checkin_location_name,
               photo_url: validation.photo_url,
-              note: validation.notes,
+              note: validation.validation_notes,
               mission_id: null
             };
             checkinsData.push(newCheckin);
@@ -2229,15 +2569,89 @@ async function buildAgentMonthlyReport({
       details: permissionsData.details
     });
 
+    // Fonction de test manuel pour calculer le temps terrain
+    function testFieldTimeCalculation() {
+      console.log('🧪 TEST MANUEL: Calcul temps terrain...');
+      
+      // Test 1: Mission avec start_time/end_time valides
+      const testMission1 = {
+        id: 1,
+        start_time: '2026-03-24T08:00:00Z',
+        end_time: '2026-03-24T16:30:00Z',
+        status: 'completed'
+      };
+      
+      const startTime1 = new Date(testMission1.start_time);
+      const endTime1 = new Date(testMission1.end_time);
+      const diffMinutes1 = (endTime1 - startTime1) / (1000 * 60);
+      const hours1 = diffMinutes1 / 60;
+      
+      console.log('🧪 TEST 1 - Mission complète:', {
+        mission: testMission1,
+        startTime: startTime1.toISOString(),
+        endTime: endTime1.toISOString(),
+        diffMinutes: diffMinutes1,
+        hours: hours1
+      });
+      
+      // Test 2: Mission avec seulement date_start/date_end
+      const testMission2 = {
+        id: 2,
+        date_start: '2026-03-24',
+        date_end: '2026-03-24',
+        start_time: null,
+        end_time: null,
+        status: 'completed'
+      };
+      
+      const startTime2 = testMission2.start_time ? new Date(testMission2.start_time) : (testMission2.date_start ? new Date(testMission2.date_start) : null);
+      const endTime2 = testMission2.end_time ? new Date(testMission2.end_time) : (testMission2.date_end ? new Date(testMission2.date_end) : null);
+      
+      console.log('🧪 TEST 2 - Mission dates seulement:', {
+        mission: testMission2,
+        startTime: startTime2,
+        endTime: endTime2,
+        hasValidTime: startTime2 && endTime2 && endTime2 > startTime2
+      });
+    }
+    
+    // Exécuter le test
+    testFieldTimeCalculation();
+
+    // TEST SIMPLE: Vérifier si la table missions existe et a des données
+    try {
+      console.log('🧪 TEST: Vérification table missions...');
+      const { data: testMissions, error: testError } = await supabaseClient
+        .from('missions')
+        .select('count')
+        .limit(1);
+      
+      console.log('🧪 TEST Résultat:', {
+        hasData: testMissions && testMissions.length > 0,
+        error: testError?.message,
+        testMissions
+      });
+    } catch (testErr) {
+      console.warn('🧪 TEST Erreur:', testErr.message);
+    }
+
     // Récupérer les MISSIONS de l'agent pour calculer le temps terrain
-    // Utiliser le format date (YYYY-MM-DD) pour le filtrage car date_start peut être un champ date
+    // Utiliser la nouvelle colonne duree_mission qui contient déjà la durée calculée
     let missionsData = [];
     try {
       const missionStartDate = monthContext.startIso.split('T')[0];
       const missionEndDate = monthContext.endIso.split('T')[0];
+      
+      console.log('🔍 Recherche missions pour:', {
+        agentId: targetAgentId,
+        startDate: missionStartDate,
+        endDate: missionEndDate,
+        month: monthContext.value
+      });
+
       const { data: missions, error: missionsError } = await supabaseClient
         .from('missions')
-        .select('id, date_start, date_end, start_time, end_time, status, agent_id, duration_minutes')
+        .select('id, date_start, date_end, start_time, end_time, status, agent_id, duree_mission')
         .eq('agent_id', targetAgentId)
         .gte('date_start', missionStartDate)
         .lte('date_start', missionEndDate)
@@ -2251,12 +2665,44 @@ async function buildAgentMonthlyReport({
         console.log('✅ Missions récupérées:', {
           agentId: targetAgentId,
           count: missionsData.length,
-          month: monthContext.value
+          month: monthContext.value,
+          sampleMission: missionsData[0] ? {
+            id: missionsData[0].id,
+            date_start: missionsData[0].date_start,
+            date_end: missionsData[0].date_end,
+            start_time: missionsData[0].start_time,
+            end_time: missionsData[0].end_time,
+            duree_mission: missionsData[0].duree_mission
+          } : null
         });
       }
     } catch (error) {
       console.warn('Erreur lors de la récupération des missions:', error.message || error);
       missionsData = [];
+    }
+
+    // SI AUCUNE MISSION, essayer avec une requête plus large pour debug
+    if (missionsData.length === 0) {
+      console.log('⚠️ Aucune mission trouvée, test avec requête plus large...');
+      try {
+        const { data: allMissions, error: allError } = await supabaseClient
+          .from('missions')
+          .select('id, agent_id, date_start, start_time, end_time, status')
+          .eq('agent_id', targetAgentId)
+          .limit(5);
+        
+        if (!allError && allMissions) {
+          console.log('🔍 Toutes les missions de l\'agent (debug):', allMissions.map(m => ({
+            id: m.id,
+            date_start: m.date_start,
+            start_time: m.start_time,
+            end_time: m.end_time,
+            status: m.status
+          })));
+        }
+      } catch (debugError) {
+        console.warn('Erreur debug missions:', debugError.message);
+      }
     }
 
     // Récupérer une photo de terrain depuis presence_validations pour enrichir le rapport
@@ -2458,41 +2904,160 @@ async function buildAgentMonthlyReport({
     }
 
     try {
-      photos = summarizePhotos(checkinsData || []);
+      // PRIORITÉ: Chercher les photos dans presence_validations (où elles sont vraiment stockées)
+      console.log('📸 Recherche prioritaire des photos dans presence_validations...');
+      const { data: presenceValidations, error: validationsError } = await supabaseClient
+        .from('presence_validations')
+        .select('photo_url, checkin_timestamp, checkin_location_name, checkin_lat, checkin_lng, user_id, validation_notes')
+        .eq('user_id', targetAgentId)
+        .gte('checkin_timestamp', monthContext.startIso)
+        .lte('checkin_timestamp', monthContext.endIso)
+        .not('photo_url', 'is', null)
+        .not('photo_url', 'eq', '')
+        .order('checkin_timestamp', { ascending: false })
+        .limit(50);
 
-      // Si aucune photo trouvée pour le mois donné, chercher dans d'autres mois (fallback)
-      if (photos.length === 0) {
-        console.log('⚠️ Aucune photo trouvée pour le mois courant (dans checkinsData), recherche fallback dans checkins...');
+      if (!validationsError && presenceValidations && presenceValidations.length > 0) {
+        console.log(`✅ ${presenceValidations.length} photos trouvées dans presence_validations pour le mois courant`);
+        
+        // Transformer les données de presence_validations au format attendu par summarizePhotos
+        const formattedValidations = presenceValidations.map(validation => ({
+          photo_url: validation.photo_url,
+          created_at: validation.checkin_timestamp,
+          location_name: validation.checkin_location_name,
+          lat: validation.checkin_lat,
+          lon: validation.checkin_lng,
+          user_id: validation.user_id,
+          validation_note: validation.validation_notes || validation.validation_note || null,
+          validation_notes: validation.validation_notes || validation.validation_note || null,
+          note: validation.validation_notes || validation.validation_note || null
+        }));
+        
+        photos = summarizePhotos(formattedValidations);
+      } else {
+        console.log('⚠️ Aucune photo trouvée dans presence_validations pour ce mois, recherche étendue...');
+        
+        // Recherche étendue: essayer sans filtre de date pour trouver les photos les plus récentes
+        const { data: recentValidations, error: recentError } = await supabaseClient
+          .from('presence_validations')
+          .select('photo_url, checkin_timestamp, checkin_location_name, checkin_lat, checkin_lng, user_id, validation_notes')
+          .eq('user_id', targetAgentId)
+          .not('photo_url', 'is', null)
+          .not('photo_url', 'eq', '')
+          .order('checkin_timestamp', { ascending: false })
+          .limit(10);
 
-        try {
-          // Chercher dans les mois précédents (checkins)
-          const fallbackStartDate = new Date(monthContext.start);
-          fallbackStartDate.setMonth(fallbackStartDate.getMonth() - 2); // 2 mois pour sécurité
+        if (!recentError && recentValidations && recentValidations.length > 0) {
+          console.log(`✅ ${recentValidations.length} photos récentes trouvées (fallback)`);
+          const formattedRecent = recentValidations.map(validation => ({
+            photo_url: validation.photo_url,
+            created_at: validation.checkin_timestamp,
+            location_name: validation.checkin_location_name,
+            lat: validation.checkin_lat,
+            lon: validation.checkin_lng,
+            user_id: validation.user_id,
+            validation_note: validation.validation_notes || validation.validation_note || null,
+            validation_notes: validation.validation_notes || validation.validation_note || null,
+            note: validation.validation_notes || validation.validation_note || null,
+            isFallback: true
+          }));
+          
+          photos = summarizePhotos(formattedRecent);
+        } else {
+          // Fallback option 3: Chercher dans les checkins du mois courant
+          console.log('⚠️ Aucun résultat presence_validations, recherche dans les checkins du mois...');
+          photos = summarizePhotos(checkinsData || []);
 
-          const { data: fallbackCheckins, error: fallbackError } = await supabaseClient
-            .from('checkins')
-            .select('photo_url, created_at, lat, lon, address, departement, commune, village, note')
-            .eq('user_id', targetAgentId)
-            .lt('created_at', monthContext.startIso)
-            .gte('created_at', fallbackStartDate.toISOString())
-            .not('photo_url', 'is', null)
-            .order('created_at', { ascending: false })
-            .limit(20);
+          // Fallback option 2: si toujours vide, chercher 1-2 photos des mois antérieurs
+          if (!Array.isArray(photos) || photos.length === 0) {
+            console.log('⚠️ Aucune photo checkins du mois, recherche des photos checkins des mois antérieurs...');
+            const { data: olderCheckins, error: olderCheckinsError } = await supabaseClient
+              .from('checkins')
+              .select('id, user_id, created_at, photo_url, lat, lon, address, notes')
+              .eq('user_id', targetAgentId)
+              .lt('created_at', monthContext.startIso)
+              .not('photo_url', 'is', null)
+              .not('photo_url', 'eq', '')
+              .order('created_at', { ascending: false })
+              .limit(20);
 
-          if (!fallbackError && Array.isArray(fallbackCheckins) && fallbackCheckins.length > 0) {
-            console.log(`✅ ${fallbackCheckins.length} photos trouvées dans les checkins antérieurs (fallback)`);
-            photos = summarizePhotos(fallbackCheckins);
-          } else {
-            console.log('ℹ️ Aucune photo trouvée dans les checkins antérieurs');
+            if (!olderCheckinsError && olderCheckins && olderCheckins.length > 0) {
+              const formattedOlderCheckins = olderCheckins.map((checkin) => ({
+                ...checkin,
+                note: checkin.notes || 'Photo de terrain',
+                isFallback: true
+              }));
+              photos = summarizePhotos(formattedOlderCheckins);
+            } else {
+              console.log('ℹ️ Aucune photo trouvée dans les checkins des mois antérieurs.');
+            }
           }
-        } catch (fallbackError) {
-          console.warn('Erreur lors de la récupération des photos de fallback:', fallbackError.message || fallbackError);
+
+          // Fallback additionnel: photos provenant des présences du mois courant
+          if (!Array.isArray(photos) || photos.length === 0) {
+            console.log('⚠️ Recherche additionnelle dans presences (mois courant)...');
+            const { data: presencesPhotosCurrentMonth, error: presencesCurrentMonthError } = await supabaseClient
+              .from('presences')
+              .select('id, user_id, created_at, photo_url, location_name, location_lat, location_lng, notes')
+              .eq('user_id', targetAgentId)
+              .gte('created_at', monthContext.startIso)
+              .lte('created_at', monthContext.endIso)
+              .not('photo_url', 'is', null)
+              .not('photo_url', 'eq', '')
+              .order('created_at', { ascending: false })
+              .limit(20);
+
+            if (!presencesCurrentMonthError && presencesPhotosCurrentMonth && presencesPhotosCurrentMonth.length > 0) {
+              const formattedPresencesCurrentMonth = presencesPhotosCurrentMonth.map((presence) => ({
+                photo_url: presence.photo_url,
+                created_at: presence.created_at,
+                location_name: presence.location_name,
+                lat: presence.location_lat,
+                lon: presence.location_lng,
+                user_id: presence.user_id,
+                note: presence.notes || 'Photo de présence',
+                isFallback: true
+              }));
+              photos = summarizePhotos(formattedPresencesCurrentMonth);
+            }
+          }
+
+          // Dernier fallback: photos de présences des mois antérieurs
+          if (!Array.isArray(photos) || photos.length === 0) {
+            console.log('⚠️ Recherche additionnelle dans presences (mois antérieurs)...');
+            const { data: presencesPhotos, error: presencesError } = await supabaseClient
+              .from('presences')
+              .select('id, user_id, created_at, photo_url, location_name, location_lat, location_lng, notes')
+              .eq('user_id', targetAgentId)
+              .lt('created_at', monthContext.startIso)
+              .not('photo_url', 'is', null)
+              .not('photo_url', 'eq', '')
+              .order('created_at', { ascending: false })
+              .limit(20);
+
+            if (!presencesError && presencesPhotos && presencesPhotos.length > 0) {
+              const formattedPresences = presencesPhotos.map((presence) => ({
+                photo_url: presence.photo_url,
+                created_at: presence.created_at,
+                location_name: presence.location_name,
+                lat: presence.location_lat,
+                lon: presence.location_lng,
+                user_id: presence.user_id,
+                note: presence.notes || 'Photo de présence',
+                isFallback: true
+              }));
+              photos = summarizePhotos(formattedPresences);
+            }
+          }
         }
       }
     } catch (error) {
-      console.warn('Erreur lors du résumé des photos:', error.message || error);
-      photos = [];
+      console.error('Erreur lors de la recherche des photos:', error);
+      // Fallback final
+      photos = summarizePhotos(checkinsData || []);
     }
+
+    photos = selectMonthlyPhotos(photos, monthContext, 2);
 
     try {
       sanitizedAgent = sanitizeAgent(agent);
@@ -2511,6 +3076,76 @@ async function buildAgentMonthlyReport({
     } catch (error) {
       console.warn('Erreur lors de la génération des suggestions:', error.message || error);
       suggestions = ['Poursuivre sur cette dynamique et documenter chaque mission avec le même niveau de rigueur.'];
+    }
+
+    // ===== SYSTÈME DE BENCHMARKING INTELLIGENT =====
+    let benchmarkData = null;
+    let benchmarkRecommendations = [];
+    let actionPlan = null;
+
+    try {
+      // Récupérer les données de tous les agents pour le benchmarking
+      console.log('📊 Récupération des données pour benchmarking...');
+      const { data: allAgentsMonthlyData, error: benchmarkError } = await supabaseClient
+        .from('report_presence_view')
+        .select('*')
+        .eq('month', monthContext.value);
+
+      if (!benchmarkError && allAgentsMonthlyData && allAgentsMonthlyData.length > 0) {
+        console.log(`✅ Données benchmarking récupérées pour ${allAgentsMonthlyData.length} agents`);
+        
+        // Préparer les données de l'agent actuel
+        const currentAgentData = {
+          presenceRate: presence.presenceRate || 0,
+          fieldTimeHours: presence.fieldTimeHours || 0,
+          efficiencyHours: activities?.total > 0 ? (presence.fieldTimeHours || 0) / activities.total : 0,
+          compositeScore: 0 // Sera calculé plus tard
+        };
+
+        // Calculer le score composite (moyenne pondérée)
+        const weights = { presence: 0.3, fieldTime: 0.3, efficiency: 0.4 };
+        currentAgentData.compositeScore = 
+          (currentAgentData.presenceRate * weights.presence) +
+          (Math.min(currentAgentData.fieldTimeHours * 5, 100) * weights.fieldTime) + // Normaliser sur 100
+          (Math.min(currentAgentData.efficiencyHours * 25, 100) * weights.efficiency); // Normaliser sur 100
+
+        // Préparer les données de tous les agents
+        const allAgentsData = allAgentsMonthlyData.map(agent => ({
+          presenceRate: agent.presence_rate || 0,
+          fieldTimeHours: agent.field_time_hours || 0,
+          efficiencyHours: agent.activities_total > 0 ? (agent.field_time_hours || 0) / agent.activities_total : 0,
+          compositeScore: 0
+        }));
+
+        // Calculer les scores composites pour tous les agents
+        allAgentsData.forEach(agent => {
+          agent.compositeScore = 
+            (agent.presenceRate * weights.presence) +
+            (Math.min(agent.fieldTimeHours * 5, 100) * weights.fieldTime) +
+            (Math.min(agent.efficiencyHours * 25, 100) * weights.efficiency);
+        });
+
+        // Calculer les benchmarks
+        benchmarkData = calculateAgentBenchmark(currentAgentData, allAgentsData);
+        
+        // Générer les recommandations basées sur le benchmarking
+        benchmarkRecommendations = generateBenchmarkRecommendations(benchmarkData, sanitizedAgent.name);
+        
+        // Générer le plan d'action personnalisé
+        actionPlan = generatePersonalizedActionPlan(benchmarkData, sanitizedAgent.name, monthContext.label);
+
+        console.log('🎯 Benchmarking calculé:', {
+          agentName: sanitizedAgent.name,
+          compositePercentile: benchmarkData.composite.percentile,
+          recommendationsCount: benchmarkRecommendations.length,
+          objectivesCount: actionPlan.objectives.length
+        });
+
+      } else {
+        console.warn('⚠️ Impossible de récupérer les données de benchmarking:', benchmarkError?.message);
+      }
+    } catch (error) {
+      console.warn('❌ Erreur lors du calcul du benchmarking:', error.message || error);
     }
 
     try {
@@ -2534,7 +3169,7 @@ async function buildAgentMonthlyReport({
       keyObjectives: objectives.slice(0, 5),
       highlightedActivities: activities.list.slice(0, 8),
       topLocations: locations.slice(0, 5),
-      photoEvidence: photos.slice(0, 3)
+      photoEvidence: photos.slice(0, 2)
     };
 
     let aiSummary;
@@ -2567,7 +3202,10 @@ async function buildAgentMonthlyReport({
       activitiesTotal: activities?.total || 0,
       permissionDays: presence?.permissionDays || 0,
       permissionDetailsCount: permissionsData?.details?.length || 0,
-      permissionDetails: permissionsData?.details
+      permissionDetails: permissionsData?.details,
+      fieldTimeHours: presence?.fieldTimeHours,
+      avgFieldTimePerDay: presence?.avgFieldTimePerDay,
+      missionsCount: presence?.missionsCount
     });
 
     return {
@@ -2597,7 +3235,14 @@ async function buildAgentMonthlyReport({
         aiModel: aiSummary.model,
         aiSummaryError: aiSummary.error || aiSummary.aiSummaryError,
         fallbackSummary,
-        suggestions
+        suggestions,
+        benchmarkRecommendations,
+        actionPlan
+      },
+      benchmarking: {
+        data: benchmarkData,
+        recommendations: benchmarkRecommendations,
+        actionPlan: actionPlan
       },
       dataSources: {
         goals: goalsData?.length || 0,

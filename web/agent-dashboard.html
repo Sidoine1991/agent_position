@@ -4593,31 +4593,38 @@ Commence ton analyse maintenant.`;
               </span>
             </div>
 
-            <div class="row g-4">
-              <div class="col-md-3">
-                <div class="p-3 border rounded text-center bg-light h-100">
-                  <div class="display-6 fw-bold text-primary">${report.missionsCount}</div>
-                  <div class="small text-muted text-uppercase fw-bold">Total Missions</div>
-                </div>
-              </div>
-              <div class="col-md-3">
-                <div class="p-3 border rounded text-center bg-light h-100">
-                  <div class="display-6 fw-bold text-success">${report.completedMissionsCount}</div>
-                  <div class="small text-muted text-uppercase fw-bold">Terminées</div>
-                </div>
-              </div>
-              <div class="col-md-3">
-                <div class="p-3 border rounded text-center bg-light h-100">
-                  <div class="display-6 fw-bold text-info">${report.fieldTimeHours}h</div>
-                  <div class="small text-muted text-uppercase fw-bold">Temps Terrain</div>
-                </div>
-              </div>
-              <div class="col-md-3">
-                <div class="p-3 border rounded text-center bg-light h-100">
-                  <div class="display-6 fw-bold text-secondary">${report.avgFieldTimePerDay}h</div>
-                  <div class="small text-muted text-uppercase fw-bold">Moyenne / Jour</div>
-                </div>
-              </div>
+            <!-- Tableau compact des statistiques -->
+            <div class="table-responsive">
+              <table class="table table-sm table-borderless">
+                <tbody>
+                  <tr>
+                    <td class="text-center" style="width: 25%">
+                      <div class="stat-item">
+                        <div class="stat-number text-primary fs-4 fw-bold">${report.missionsCount}</div>
+                        <div class="stat-label small text-muted">Total Missions</div>
+                      </div>
+                    </td>
+                    <td class="text-center" style="width: 25%">
+                      <div class="stat-item">
+                        <div class="stat-number text-success fs-4 fw-bold">${report.completedMissionsCount}</div>
+                        <div class="stat-label small text-muted">Terminées</div>
+                      </div>
+                    </td>
+                    <td class="text-center" style="width: 25%">
+                      <div class="stat-item">
+                        <div class="stat-number text-info fs-4 fw-bold">${report.fieldTimeHours}h</div>
+                        <div class="stat-label small text-muted">Temps Terrain</div>
+                      </div>
+                    </td>
+                    <td class="text-center" style="width: 25%">
+                      <div class="stat-item">
+                        <div class="stat-number text-warning fs-4 fw-bold">${report.avgFieldTimePerDay}h</div>
+                        <div class="stat-label small text-muted">Moyenne / Jour</div>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           </section>
         `;
@@ -4668,144 +4675,102 @@ Commence ton analyse maintenant.`;
               </div>
             </div>
 
-            <!-- Statistiques résumées -->
-            <div class="row g-3 mb-4">
-              <div class="col-md-3">
-                <div class="card border-0 bg-primary bg-opacity-10 h-100">
-                  <div class="card-body text-center py-3">
-                    <div class="fs-3 fw-bold text-primary">${totalDays}</div>
-                    <div class="small text-muted fw-semibold">Jours travaillés</div>
+            <!-- Statistiques résumées en ligne -->
+            <div class="row g-2 mb-3">
+              <div class="col">
+                <div class="d-flex justify-content-around align-items-center p-2 bg-light rounded">
+                  <div class="text-center">
+                    <div class="fs-5 fw-bold text-primary">${totalDays}</div>
+                    <div class="small text-muted">Jours</div>
                   </div>
-                </div>
-              </div>
-              <div class="col-md-3">
-                <div class="card border-0 bg-success bg-opacity-10 h-100">
-                  <div class="card-body text-center py-3">
-                    <div class="fs-3 fw-bold text-success">${totalMissions}</div>
-                    <div class="small text-muted fw-semibold">Missions réalisées</div>
+                  <div class="text-center">
+                    <div class="fs-5 fw-bold text-success">${totalMissions}</div>
+                    <div class="small text-muted">Missions</div>
                   </div>
-                </div>
-              </div>
-              <div class="col-md-3">
-                <div class="card border-0 bg-info bg-opacity-10 h-100">
-                  <div class="card-body text-center py-3">
-                    <div class="fs-3 fw-bold text-info">${formatTime(totalHours)}</div>
-                    <div class="small text-muted fw-semibold">Temps total</div>
+                  <div class="text-center">
+                    <div class="fs-5 fw-bold text-info">${formatTime(totalHours)}</div>
+                    <div class="small text-muted">Total</div>
                   </div>
-                </div>
-              </div>
-              <div class="col-md-3">
-                <div class="card border-0 bg-warning bg-opacity-10 h-100">
-                  <div class="card-body text-center py-3">
-                    <div class="fs-3 fw-bold text-warning">${avgHoursPerDay}h</div>
-                    <div class="small text-muted fw-semibold">Moyenne/jour</div>
+                  <div class="text-center">
+                    <div class="fs-5 fw-bold text-warning">${avgHoursPerDay}h</div>
+                    <div class="small text-muted">Moy/jour</div>
                   </div>
                 </div>
               </div>
             </div>
 
-            <!-- Timeline détaillée par jour -->
-            <div class="card border-0 shadow-sm">
-              <div class="card-body p-4">
-                <h6 class="text-muted mb-4">
-                  <i class="bi bi-clock-history me-2"></i>Chronologie des journées de travail
-                </h6>
-                <div class="timeline-container">
+            <!-- Tableau compact des journées -->
+            <div class="table-responsive">
+              <table class="table table-sm table-hover">
+                <thead class="table-light">
+                  <tr>
+                    <th class="text-center" style="width: 60px">Jour</th>
+                    <th>Date</th>
+                    <th class="text-center">Temps</th>
+                    <th class="text-center">Missions</th>
+                    <th>Détail</th>
+                  </tr>
+                </thead>
+                <tbody>
                   ${sortedDays.map((day, index) => {
         const dayDate = new Date(day.date);
-        const dayName = dayDate.toLocaleDateString('fr-FR', { weekday: 'long' });
-        const dayNum = dayDate.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' });
+        const dayName = dayDate.toLocaleDateString('fr-FR', { weekday: 'short' });
+        const dayNum = dayDate.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' });
         const missions = day.missions || [];
         const totalHours = day.totalHours || 0;
-        const barWidth = getHoursBarWidth(totalHours, maxHoursInDay);
-
+        
         // Couleur selon les heures
-        let barColor = 'bg-success';
-        if (totalHours < 4) barColor = 'bg-danger';
-        else if (totalHours < 6) barColor = 'bg-warning';
-        else if (totalHours < 8) barColor = 'bg-info';
+        let timeColor = 'text-success';
+        if (totalHours < 4) timeColor = 'text-danger';
+        else if (totalHours < 6) timeColor = 'text-warning';
+        else if (totalHours < 8) timeColor = 'text-info';
 
         return `
-                      <div class="day-entry mb-4 pb-4 ${index < sortedDays.length - 1 ? 'border-bottom' : ''}">
-                        <div class="row align-items-center">
-                          <div class="col-md-3">
-                            <div class="d-flex align-items-center gap-3">
-                              <div class="day-badge bg-primary text-white rounded-circle d-flex align-items-center justify-content-center"
-                                   style="width: 50px; height: 50px; font-size: 1.2rem; font-weight: bold;">
-                                ${dayDate.getDate()}
-                              </div>
-                              <div>
-                                <div class="fw-bold text-capitalize">${escapeHtml(dayName)}</div>
-                                <div class="small text-muted">${escapeHtml(dayNum)}</div>
-                              </div>
-                            </div>
-                          </div>
-                          <div class="col-md-9">
-                            <div class="mb-2">
-                              <div class="d-flex justify-content-between align-items-center mb-1">
-                                <span class="small fw-semibold">
-                                  <i class="bi bi-clock text-primary me-1"></i>
-                                  ${formatTime(totalHours)} de travail
-                                </span>
-                                <span class="badge ${barColor}">${missions.length} mission(s)</span>
-                              </div>
-                              <div class="progress" style="height: 12px;">
-                                <div class="progress-bar ${barColor}"
-                                     role="progressbar"
-                                     style="width: ${barWidth}%"
-                                     aria-valuenow="${totalHours}"
-                                     aria-valuemin="0"
-                                     aria-valuemax="${maxHoursInDay}">
-                                </div>
-                              </div>
-                            </div>
-
-                            ${missions.length > 0 ? `
-                              <div class="missions-list mt-2">
-                                ${missions.map((mission, mIndex) => {
-          const startTime = mission.startTime ? new Date(mission.startTime).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '-';
-          const endTime = mission.endTime ? new Date(mission.endTime).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '-';
-          const duration = mission.hours || 0;
-          const statusBadge = mission.status === 'completed' ? 'bg-success' : mission.status === 'active' ? 'bg-warning' : 'bg-secondary';
-          const statusText = mission.status === 'completed' ? 'Terminée' : mission.status === 'active' ? 'En cours' : 'Annulée';
-
-          return `
-                                    <div class="mission-item p-2 mb-2 bg-light rounded border-start border-3 border-${mission.status === 'completed' ? 'success' : 'warning'}">
-                                      <div class="row align-items-center g-2">
-                                        <div class="col-md-2 text-center">
-                                          <span class="badge ${statusBadge} rounded-pill">${escapeHtml(statusText)}</span>
-                                        </div>
-                                        <div class="col-md-3">
-                                          <div class="small">
-                                            <i class="bi bi-clock text-muted me-1"></i>
-                                            <strong>${startTime}</strong> → <strong>${endTime}</strong>
-                                          </div>
-                                        </div>
-                                        <div class="col-md-2 text-center">
-                                          <span class="badge bg-primary">${formatTime(duration)}</span>
-                                        </div>
-                                        <div class="col-md-5">
-                                          <div class="small">
-                                            ${mission.commune ? `<i class="bi bi-geo-alt text-info me-1"></i>${escapeHtml(mission.commune)}` : ''}
-                                            ${mission.village ? ` • ${escapeHtml(mission.village)}` : ''}
-                                          </div>
-                                          ${mission.note ? `<div class="small text-muted mt-1">${escapeHtml(mission.note)}</div>` : ''}
-                                        </div>
-                                      </div>
-                                    </div>
-                                  `;
-        }).join('')}
-                              </div>
-                            ` : `
-                              <div class="text-muted small fst-italic">Aucune mission enregistrée</div>
-                            `}
-                          </div>
+                    <tr>
+                      <td class="text-center">
+                        <div class="day-badge-small bg-primary text-white rounded-circle d-inline-flex align-items-center justify-content-center"
+                             style="width: 30px; height: 30px; font-size: 0.8rem; font-weight: bold;">
+                          ${dayDate.getDate()}
                         </div>
-                      </div>
-                    `;
+                      </td>
+                      <td>
+                        <div class="small">
+                          <span class="fw-bold text-capitalize">${escapeHtml(dayName)}</span>
+                          <span class="text-muted ms-1">${escapeHtml(dayNum)}</span>
+                        </div>
+                      </td>
+                      <td class="text-center">
+                        <span class="fw-bold ${timeColor}">${formatTime(totalHours)}</span>
+                      </td>
+                      <td class="text-center">
+                        <span class="badge bg-secondary rounded-pill small">${missions.length}</span>
+                      </td>
+                      <td>
+                        <div class="small">
+                          ${missions.slice(0, 2).map((mission, mIndex) => {
+            const startTime = mission.startTime ? new Date(mission.startTime).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '-';
+            const endTime = mission.endTime ? new Date(mission.endTime).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '-';
+            const duration = mission.hours || 0;
+            const statusBadge = mission.status === 'completed' ? 'bg-success' : mission.status === 'active' ? 'bg-warning' : 'bg-secondary';
+            const statusText = mission.status === 'completed' ? 'T' : mission.status === 'active' ? 'C' : 'A';
+
+            return `
+                              <div class="mission-row d-flex align-items-center gap-2 mb-1">
+                                <span class="badge ${statusBadge}" style="font-size: 0.7rem">${statusText}</span>
+                                <span class="text-muted">${startTime}→${endTime}</span>
+                                <span class="fw-bold text-primary">${formatTime(duration)}</span>
+                                ${mission.commune ? `<span class="text-info"><i class="bi bi-geo-alt"></i> ${escapeHtml(mission.commune)}</span>` : ''}
+                              </div>
+                            `;
+          }).join('')}
+                          ${missions.length > 2 ? `<div class="text-muted fst-italic">+${missions.length - 2} mission(s)...</div>` : ''}
+                        </div>
+                      </td>
+                    </tr>
+                  `;
                   }).join('')}
-                </div>
-              </div>
+                </tbody>
+              </table>
             </div>
           </section>
         `;
@@ -5287,13 +5252,65 @@ Commence ton analyse maintenant.`;
       const objectiveList = Array.isArray(objectivesInput) ? objectivesInput : [];
       const commentsData = commentsInput || {};
       const rawPhotos = Array.isArray(photosInput) ? photosInput : [];
-      const photosList = rawPhotos
+      const inputPhotos = rawPhotos
         .filter(photo => photo && (photo.url || photo.path || photo.photoUrl || photo.photo_url || photo.file_url || photo.imageUrl))
         .slice(0, 20);
-      const fieldPhoto = report.fieldPhoto || null;
-      const fieldPhotos = Array.isArray(report.fieldPhotos) && report.fieldPhotos.length
-        ? report.fieldPhotos.slice(0, 3)
-        : (fieldPhoto ? [fieldPhoto] : []);
+      
+      // Récupérer les photos depuis plusieurs sources pour garantir l'affichage
+      const allPhotos = [];
+      
+      // 1. Photos depuis report.photos (le plus fiable)
+      if (Array.isArray(report.photos) && report.photos.length > 0) {
+        allPhotos.push(...report.photos);
+      }
+      
+      // 2. Photos depuis report.fieldPhotos
+      if (Array.isArray(report.fieldPhotos) && report.fieldPhotos.length > 0) {
+        allPhotos.push(...report.fieldPhotos);
+      }
+      
+      // 3. Photo unique depuis report.fieldPhoto
+      if (report.fieldPhoto && !allPhotos.some(p => p.url === report.fieldPhoto.url)) {
+        allPhotos.push(report.fieldPhoto);
+      }
+      
+      // 4. Photos depuis inputPhotos (fallback)
+      if (inputPhotos.length > 0) {
+        inputPhotos.forEach(photo => {
+          if (!allPhotos.some(p => p.url === photo.url)) {
+            allPhotos.push(photo);
+          }
+        });
+      }
+      
+      // Dédupliquer et limiter à 2 photos pour l'affichage mensuel
+      const uniquePhotos = Array.from(
+        new Map(
+          allPhotos.map((p) => {
+            const resolvedUrl = p?.url || p?.path || p?.photoUrl || p?.photo_url || p?.file_url || p?.imageUrl;
+            return [resolvedUrl, p];
+          }).filter(([resolvedUrl]) => Boolean(resolvedUrl))
+        ).values()
+      );
+      const fieldPhotos = uniquePhotos.slice(0, 2).map(photo => ({
+        ...photo,
+        url: photo.url || photo.path || photo.photoUrl || photo.photo_url || photo.file_url || photo.imageUrl,
+        date: photo.date || photo.taken_at || photo.created_at,
+        location: photo.location || photo.address || [photo.commune, photo.village].filter(Boolean).join(', ')
+      }));
+      const photosList = fieldPhotos;
+
+      console.log('📸 Photos traitées pour affichage:', {
+        sources: {
+          reportPhotos: report.photos?.length || 0,
+          fieldPhotos: report.fieldPhotos?.length || 0,
+          fieldPhoto: report.fieldPhoto ? 1 : 0,
+          photosList: photosList.length
+        },
+        uniqueBeforeDedup: allPhotos.length,
+        uniqueAfterDedup: uniquePhotos.length,
+        displayed: fieldPhotos.length
+      });
 
       const activityPerformance = activitiesData.performance || null;
 
@@ -5696,7 +5713,12 @@ Commence ton analyse maintenant.`;
       const regularityScore = workedDays >= 5 ? Math.min(100, Math.round((workedDays / plannedDays) * 100)) : 0;
       const uniqueActivityTypes = new Set(activityList.map(a => (a.description || '').toLowerCase().substring(0, 30))).size;
       const diversityScore = plannedTotal > 0 ? Math.round((uniqueActivityTypes / Math.min(plannedTotal, 10)) * 100) : 0;
-      const efficiencyHours = realizedTotal > 0 ? Math.round((agentFieldTimeHours / realizedTotal) * 10) / 10 : 0;
+      
+      // Utiliser la meilleure valeur disponible pour le temps terrain
+      const finalFieldTimeHours = agentFieldTimeHours > 0 ? agentFieldTimeHours : reportFieldTime;
+      // Corriger le calcul de l'efficacité : temps moyen par activité réalisée
+      const efficiencyHours = realizedTotal > 0 ? Math.round((finalFieldTimeHours / realizedTotal) * 10) / 10 : 0;
+      
       // Normaliser l'efficacité pour le graphique (max 4h par activité = 100%)
       const efficiencyScore = Math.min(100, (efficiencyHours / 4) * 100);
       // Normaliser le temps terrain pour le graphique (max 8h/jour * workingDays = 100%)
@@ -5908,10 +5930,14 @@ Commence ton analyse maintenant.`;
                         </div>
                             </td>
                             <td class="text-center">
-                              <span class="badge bg-success bg-opacity-10 text-success fs-6 px-3 py-2">${efficiencyHours.toFixed(1)}h</span>
+                              <span class="badge bg-success bg-opacity-10 text-success fs-6 px-3 py-2">
+                                ${realizedTotal > 0 ? efficiencyHours.toFixed(1) + 'h' : 'N/A'}
+                              </span>
                             </td>
                             <td>
-                              <small class="text-muted">h/activité réalisée</small>
+                              <small class="text-muted">
+                                ${realizedTotal > 0 ? 'h/activité réalisée' : 'Aucune activité réalisée'}
+                              </small>
                             </td>
                             <td>
                               <div class="progress" style="height: 20px;">
@@ -5919,15 +5945,252 @@ Commence ton analyse maintenant.`;
                                   role="progressbar" style="width: ${Math.min(efficiencyScore, 100)}%">
                                   ${Math.min(efficiencyScore, 100).toFixed(0)}%
                       </div>
-                        </div>
-                            </td>
-                          </tr>
                         </tbody>
                       </table>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Section Benchmarking Intelligent -->
+            ${report.benchmarking?.data ? `
+              <section class="report-section page-break-inside-avoid">
+                <div class="report-section-header">
+                  <div>
+                    <h5><i class="bi bi-trophy me-2 text-warning"></i>Benchmarking Intelligent</h5>
+                    <small>Comparaison de vos performances avec les autres agents</small>
+                  </div>
+                </div>
+
+                <!-- Tableau de Benchmarking -->
+                <div class="table-responsive mb-4">
+                  <table class="table table-sm table-hover">
+                    <thead class="table-light">
+                      <tr>
+                        <th>Indicateur</th>
+                        <th class="text-center">Votre Score</th>
+                        <th class="text-center">Moyenne</th>
+                        <th class="text-center">Percentile</th>
+                        <th class="text-center">Classement</th>
+                        <th>Progression</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td>
+                          <div class="d-flex align-items-center">
+                            <i class="bi bi-calendar-check text-primary me-2"></i>
+                            <span class="fw-semibold">Présence</span>
+                          </div>
+                        </td>
+                        <td class="text-center">
+                          <span class="badge bg-primary">${report.benchmarking.data.presence.current.toFixed(1)}%</span>
+                        </td>
+                        <td class="text-center">
+                          <span class="text-muted">${report.benchmarking.data.presence.average.toFixed(1)}%</span>
+                        </td>
+                        <td class="text-center">
+                          <span class="badge ${getPercentileBadgeClass(report.benchmarking.data.presence.percentile)}">
+                            ${report.benchmarking.data.presence.percentile}%
+                          </span>
+                        </td>
+                        <td class="text-center">
+                          <small class="text-muted">${report.benchmarking.data.presence.rank}/${report.benchmarking.data.presence.total}</small>
+                        </td>
+                        <td>
+                          <div class="progress" style="height: 20px;">
+                            <div class="progress-bar ${getPercentileProgressBarClass(report.benchmarking.data.presence.percentile)} d-flex align-items-center justify-content-center fw-semibold"
+                              role="progressbar" style="width: ${report.benchmarking.data.presence.percentile}%">
+                              ${report.benchmarking.data.presence.percentile}%
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>
+                          <div class="d-flex align-items-center">
+                            <i class="bi bi-clock text-info me-2"></i>
+                            <span class="fw-semibold">Temps Terrain</span>
+                          </div>
+                        </td>
+                        <td class="text-center">
+                          <span class="badge bg-info">${report.benchmarking.data.fieldTime.current.toFixed(1)}h</span>
+                        </td>
+                        <td class="text-center">
+                          <span class="text-muted">${report.benchmarking.data.fieldTime.average.toFixed(1)}h</span>
+                        </td>
+                        <td class="text-center">
+                          <span class="badge ${getPercentileBadgeClass(report.benchmarking.data.fieldTime.percentile)}">
+                            ${report.benchmarking.data.fieldTime.percentile}%
+                          </span>
+                        </td>
+                        <td class="text-center">
+                          <small class="text-muted">${report.benchmarking.data.fieldTime.rank}/${report.benchmarking.data.fieldTime.total}</small>
+                        </td>
+                        <td>
+                          <div class="progress" style="height: 20px;">
+                            <div class="progress-bar ${getPercentileProgressBarClass(report.benchmarking.data.fieldTime.percentile)} d-flex align-items-center justify-content-center fw-semibold"
+                              role="progressbar" style="width: ${report.benchmarking.data.fieldTime.percentile}%">
+                              ${report.benchmarking.data.fieldTime.percentile}%
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>
+                          <div class="d-flex align-items-center">
+                            <i class="bi bi-lightning-charge text-success me-2"></i>
+                            <span class="fw-semibold">Efficacité</span>
+                          </div>
+                        </td>
+                        <td class="text-center">
+                          <span class="badge bg-success">${report.benchmarking.data.efficiency.current.toFixed(1)}h</span>
+                        </td>
+                        <td class="text-center">
+                          <span class="text-muted">${report.benchmarking.data.efficiency.average.toFixed(1)}h</span>
+                        </td>
+                        <td class="text-center">
+                          <span class="badge ${getPercentileBadgeClass(report.benchmarking.data.efficiency.percentile)}">
+                            ${report.benchmarking.data.efficiency.percentile}%
+                          </span>
+                        </td>
+                        <td class="text-center">
+                          <small class="text-muted">${report.benchmarking.data.efficiency.rank}/${report.benchmarking.data.efficiency.total}</small>
+                        </td>
+                        <td>
+                          <div class="progress" style="height: 20px;">
+                            <div class="progress-bar ${getPercentileProgressBarClass(report.benchmarking.data.efficiency.percentile)} d-flex align-items-center justify-content-center fw-semibold"
+                              role="progressbar" style="width: ${report.benchmarking.data.efficiency.percentile}%">
+                              ${report.benchmarking.data.efficiency.percentile}%
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                      <tr class="table-primary">
+                        <td>
+                          <div class="d-flex align-items-center">
+                            <i class="bi bi-star-fill text-warning me-2"></i>
+                            <span class="fw-bold">Performance Globale</span>
+                          </div>
+                        </td>
+                        <td class="text-center">
+                          <span class="badge bg-warning text-dark">${report.benchmarking.data.composite.current.toFixed(1)}</span>
+                        </td>
+                        <td class="text-center">
+                          <span class="text-muted">${report.benchmarking.data.composite.average.toFixed(1)}</span>
+                        </td>
+                        <td class="text-center">
+                          <span class="badge ${getPercentileBadgeClass(report.benchmarking.data.composite.percentile)}">
+                            ${report.benchmarking.data.composite.percentile}%
+                          </span>
+                        </td>
+                        <td class="text-center">
+                          <small class="text-muted">${report.benchmarking.data.composite.rank}/${report.benchmarking.data.composite.total}</small>
+                        </td>
+                        <td>
+                          <div class="progress" style="height: 20px;">
+                            <div class="progress-bar ${getPercentileProgressBarClass(report.benchmarking.data.composite.percentile)} d-flex align-items-center justify-content-center fw-semibold"
+                              role="progressbar" style="width: ${report.benchmarking.data.composite.percentile}%">
+                              ${report.benchmarking.data.composite.percentile}%
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                <!-- Recommandations Personnalisées -->
+                ${report.benchmarking.recommendations?.length > 0 ? `
+                  <div class="card border-0 bg-light mb-4">
+                    <div class="card-body">
+                      <h6 class="card-title">
+                        <i class="bi bi-lightbulb text-warning me-2"></i>
+                        Recommandations Personnalisées
+                      </h6>
+                      <div class="row">
+                        ${report.benchmarking.recommendations.map(rec => `
+                          <div class="col-md-6 mb-3">
+                            <div class="d-flex">
+                              <div class="me-2">
+                                ${rec.includes('🏆') ? '🏆' : rec.includes('✅') ? '✅' : rec.includes('⚠️') ? '⚠️' : rec.includes('📈') ? '📈' : rec.includes('🎯') ? '🎯' : rec.includes('🌟') ? '🌟' : rec.includes('💪') ? '💪' : '🚀'}
+                              </div>
+                              <div class="small">${rec.replace(/[🏆✅⚠️📈🎯🌟💪🚀]\s*/g, '')}</div>
+                            </div>
+                          </div>
+                        `).join('')}
                       </div>
-                        </div>
+                    </div>
+                  </div>
+                ` : ''}
+
+                <!-- Plan d'Action Personnalisé -->
+                ${report.benchmarking.actionPlan?.objectives?.length > 0 ? `
+                  <div class="card border-0 shadow-sm">
+                    <div class="card-body">
+                      <h6 class="card-title">
+                        <i class="bi bi-clipboard-check text-primary me-2"></i>
+                        ${report.benchmarking.actionPlan.title}
+                      </h6>
+                      
+                      <div class="row mb-4">
+                        ${report.benchmarking.actionPlan.objectives.map(obj => `
+                          <div class="col-md-4 mb-3">
+                            <div class="card border h-100">
+                              <div class="card-body">
+                                <div class="d-flex justify-content-between align-items-start mb-2">
+                                  <h6 class="card-subtitle mb-0">${obj.title}</h6>
+                                  <span class="badge ${obj.priority === 'HIGH' ? 'bg-danger' : 'bg-warning'}">${obj.priority}</span>
+                                </div>
+                                <div class="mb-2">
+                                  <div class="d-flex justify-content-between">
+                                    <small class="text-muted">Actuel</small>
+                                    <strong>${obj.current}</strong>
+                                  </div>
+                                  <div class="d-flex justify-content-between">
+                                    <small class="text-muted">Cible</small>
+                                    <strong class="text-success">${obj.target}</strong>
+                                  </div>
+                                </div>
+                                <div class="small">
+                                  <strong>Actions:</strong>
+                                  <ul class="mb-0 ps-3">
+                                    ${obj.actions.map(action => `<li>${action}</li>`).join('')}
+                                  </ul>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        `).join('')}
                       </div>
-                        </div>
+
+                      <!-- Timeline -->
+                      <h6 class="card-subtitle mb-3">Timeline sur 4 semaines</h6>
+                      <div class="row">
+                        ${report.benchmarking.actionPlan.timeline.map((week, index) => `
+                          <div class="col-md-3 mb-3">
+                            <div class="card border-primary">
+                              <div class="card-header bg-primary text-white py-2">
+                                <small class="fw-bold">${week.week}</small>
+                              </div>
+                              <div class="card-body py-2">
+                                <div class="small">
+                                  <strong>Focus:</strong> ${week.focus}
+                                  <div class="mt-2">
+                                    ${week.milestones.map(milestone => `<div class="small text-muted">• ${milestone}</div>`).join('')}
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        `).join('')}
+                      </div>
+                    </div>
+                  </div>
+                ` : ''}
+              </section>
+            ` : ''}
 
               <!-- Graphique Radar Principal - Sous les indicateurs -->
               <div class="col-12 mt-4">
@@ -5975,9 +6238,23 @@ Commence ton analyse maintenant.`;
         const normalized = String(value || '').toLowerCase();
         if (normalized.includes('realise') && !normalized.includes('partiellement')) return 'bg-success';
         if (normalized.includes('partiel')) return 'bg-warning text-dark';
-        if (normalized.includes('cours')) return 'bg-info text-dark';
-        if (normalized.includes('non')) return 'bg-danger';
+        if (normalized.includes('annule') || normalized.includes('non_realise')) return 'bg-danger';
+        if (normalized.includes('en_cours') || normalized.includes('active')) return 'bg-primary';
         return 'bg-secondary';
+      };
+
+      const getPercentileBadgeClass = (percentile) => {
+        if (percentile >= 80) return 'bg-success';
+        if (percentile >= 60) return 'bg-primary';
+        if (percentile >= 40) return 'bg-warning';
+        return 'bg-danger';
+      };
+
+      const getPercentileProgressBarClass = (percentile) => {
+        if (percentile >= 80) return 'bg-success';
+        if (percentile >= 60) return 'bg-primary';
+        if (percentile >= 40) return 'bg-warning';
+        return 'bg-danger';
       };
 
       const formatActivityDate = (value) => {
@@ -6223,32 +6500,89 @@ Commence ton analyse maintenant.`;
             ${activitySummaryTable}
             ${activityDistributionSection}
             ${activityKpiTable}
-            ${fieldPhotos.length ? `
-              <div class="mt-4">
-                <h6 class="mb-2">
-                  <i class="bi bi-camera me-2"></i>Photos de terrain du mois (jusqu'à 3)
-                </h6>
-                <div class="d-flex flex-wrap gap-3">
-                  ${fieldPhotos.map(p => `
-                    <div class="d-flex align-items-start gap-2">
-                      <img 
-                        src="${p.url}" 
-                        alt="Photo de terrain" 
-                        class="img-thumbnail"
-                        style="max-width: 140px; max-height: 140px; object-fit: cover;"
-                      >
-                      <div class="small text-muted">
-                        ${p.date ? `<div><strong>Date :</strong> ${new Date(p.date).toLocaleString('fr-FR')}</div>` : ''}
-                        ${p.location ? `<div><strong>Lieu :</strong> ${escapeHtml(p.location)}</div>` : ''}
+            
+            <!-- Section Photos de Terrain -->
+            ${fieldPhotos.length > 0 ? `
+              <section class="report-section page-break-inside-avoid">
+                <div class="report-section-header">
+                  <h5><i class="bi bi-camera me-2 text-info"></i>Photos de Terrain</h5>
+                  <small>Preuves visuelles des activités du mois</small>
+                </div>
+                
+                <div class="row g-3">
+                  ${fieldPhotos.map((p, index) => `
+                    <div class="col-md-6 col-lg-4">
+                      <div class="card border-0 shadow-sm h-100">
+                        <div class="card-img-top p-2 text-center bg-light">
+                          <img 
+                            src="${p.url}" 
+                            alt="Photo de terrain ${index + 1}" 
+                            class="img-fluid rounded"
+                            style="max-height: 200px; object-fit: cover; cursor: pointer;"
+                            onclick="window.open('${p.url}', '_blank')"
+                            onerror="this.src='/Media/default-avatar.png'"
+                          >
+                        </div>
+                        <div class="card-body p-3">
+                          <div class="small">
+                            ${p.date ? `
+                              <div class="mb-1">
+                                <i class="bi bi-calendar text-muted me-1"></i>
+                                <strong>Date :</strong> ${new Date(p.date).toLocaleString('fr-FR', { 
+                                  day: '2-digit', 
+                                  month: '2-digit', 
+                                  year: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit'
+                                })}
+                              </div>
+                            ` : ''}
+                            ${p.location ? `
+                              <div class="mb-1">
+                                <i class="bi bi-geo-alt text-muted me-1"></i>
+                                <strong>Lieu :</strong> ${escapeHtml(p.location)}
+                              </div>
+                            ` : ''}
+                            ${p.isFallback ? `
+                              <div class="text-muted fst-italic">
+                                <i class="bi bi-info-circle me-1"></i>
+                                Photo du mois précédent
+                              </div>
+                            ` : ''}
+                          </div>
+                        </div>
                       </div>
                     </div>
                   `).join('')}
-                  <div class="w-100 small text-muted mt-2">
-                    Photos extraites des validations de présence (<code>presence_validations.photo_url</code>).
+                </div>
+                
+                <div class="mt-3 text-center">
+                  <small class="text-muted">
+                    <i class="bi bi-info-circle me-1"></i>
+                    Photos extraites des validations de présence (${fieldPhotos.length} photo${fieldPhotos.length > 1 ? 's' : ''})
+                    ${fieldPhotos.some(p => p.isFallback) ? ' • Certaines photos proviennent des mois précédents' : ''}
+                  </small>
+                </div>
+              </section>
+            ` : `
+              <section class="report-section page-break-inside-avoid">
+                <div class="report-section-header">
+                  <h5><i class="bi bi-camera me-2 text-muted"></i>Photos de Terrain</h5>
+                  <small>Aucune photo disponible pour ce mois</small>
+                </div>
+                
+                <div class="text-center py-4">
+                  <div class="text-muted">
+                    <i class="bi bi-camera fs-1 mb-3 d-block"></i>
+                    <div>Aucune photo de terrain n'a été trouvée pour ce mois.</div>
+                    <div class="small mt-2">
+                      Les photos sont extraites des check-ins avec validation de présence.
+                    </div>
                   </div>
                 </div>
-              </div>
-            ` : ''}
+              </section>
+            `}
+            
             ${activityList.length ? `
               <div class="table-responsive">
                 <table class="table table-striped table-hover align-middle">
@@ -6315,25 +6649,29 @@ Commence ton analyse maintenant.`;
               <style>
                 .photo-gallery {
                   display: grid;
-                  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-                  gap: 1.5rem;
+                  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+                  gap: 1.25rem;
                   margin: 1.5rem 0;
                 }
                 .photo-card {
-                  border-radius: 12px;
+                  border-radius: 14px;
                   overflow: hidden;
-                  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+                  box-shadow: 0 6px 18px rgba(0,0,0,0.10);
                   transition: transform 0.3s ease, box-shadow 0.3s ease;
                   background: white;
+                  border: 1px solid rgba(13, 110, 253, 0.08);
                 }
                 .photo-card:hover {
-                  transform: translateY(-5px);
-                  box-shadow: 0 8px 24px rgba(0,0,0,0.15);
+                  transform: translateY(-4px);
+                  box-shadow: 0 12px 28px rgba(0,0,0,0.16);
                 }
                 .photo-img-container {
                   position: relative;
-                  padding-top: 75%;
+                  /* Plus de hauteur visuelle pour éviter l'effet "écrasé" */
+                  padding-top: 112%;
+                  min-height: 380px;
                   overflow: hidden;
+                  background: #f6f8fc;
                 }
                 .photo-img {
                   position: absolute;
@@ -6348,7 +6686,7 @@ Commence ton analyse maintenant.`;
                   transform: scale(1.05);
                 }
                 .photo-caption {
-                  padding: 1rem;
+                  padding: 1rem 1rem 0.95rem;
                 }
                 .photo-meta {
                   display: flex;
@@ -6365,9 +6703,18 @@ Commence ton analyse maintenant.`;
                 .photo-actions {
                   display: flex;
                   gap: 0.5rem;
-                  margin-top: 1rem;
+                  margin-top: 0.85rem;
                   padding-top: 0.75rem;
                   border-top: 1px solid #eee;
+                }
+                @media (max-width: 768px) {
+                  .photo-gallery {
+                    grid-template-columns: 1fr;
+                  }
+                  .photo-img-container {
+                    min-height: 320px;
+                    padding-top: 108%;
+                  }
                 }
                 .empty-photos {
                   text-align: center;
