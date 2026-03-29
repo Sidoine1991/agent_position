@@ -671,24 +671,25 @@ module.exports = async (req, res) => {
 
           await transporter.verify();
 
-          // Envoyer le rapport à chaque agent
-          for (const agent of agents) {
+          // Envoyer les rapports en parallèle (limité) pour accélérer la campagne d'envoi.
+          const emailConcurrency = Math.max(
+            1,
+            Math.min(8, Number.parseInt(process.env.EMAIL_SEND_CONCURRENCY || '4', 10) || 4)
+          );
+          const outcomes = await mapWithConcurrency(agents, emailConcurrency, async (agent) => {
+            const agentId = agent.id;
+            const agentEmail = agent.email;
+            const agentName = agent.name || `${agent.first_name || ''} ${agent.last_name || ''}`.trim() || 'Agent';
             try {
-              const agentId = agent.id;
-              const agentEmail = agent.email;
-              const agentName = agent.name || `${agent.first_name || ''} ${agent.last_name || ''}`.trim() || 'Agent';
-
               if (!agentEmail || !agentEmail.includes('@')) {
-                results.failed++;
-                results.errors.push({
+                return {
+                  ok: false,
                   agentId,
                   agentName,
                   error: 'Email invalide ou manquant'
-                });
-                continue;
+                };
               }
 
-              // Générer le rapport pour cet agent
               console.log(`📊 Génération du rapport pour l'agent ${agentId} (${agentName}), mois ${month}`);
               const report = await buildAgentMonthlyReport({
                 supabaseClient,
@@ -701,20 +702,16 @@ module.exports = async (req, res) => {
               });
 
               if (!report || report.success === false) {
-                results.failed++;
-                results.errors.push({
+                return {
+                  ok: false,
                   agentId,
                   agentName,
                   error: report?.error || 'Erreur lors de la génération du rapport'
-                });
-                continue;
+                };
               }
 
-              // Générer le HTML du rapport
               const periodLabel = report.meta?.month?.label || month;
               const reportHtml = generateReportHTML(report, agentName, periodLabel);
-
-              // Envoyer l'email
               const fileName = `Rapport_${agentName.replace(/[^a-zA-Z0-9À-ÿ\s]/g, '').replace(/\s+/g, '_')}_${month.replace(/[^a-zA-Z0-9À-ÿ\s]/g, '').replace(/\s+/g, '_')}.html`;
 
               const mailOptions = {
@@ -723,27 +720,9 @@ module.exports = async (req, res) => {
                 subject: `Rapport Mensuel - ${agentName} - ${periodLabel}`,
                 html: `
                   <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
-                    <div style="text-align: center; margin-bottom: 30px;">
-                      <h1 style="color: #2563eb; margin-bottom: 10px;">Presence CCR-B</h1>
-                      <h2 style="color: #374151; margin: 0;">Rapport Mensuel</h2>
-                    </div>
-                    
-                    <div style="background: #f8fafc; padding: 20px; border-radius: 10px; margin-bottom: 20px;">
-                      <p style="margin: 0 0 15px 0; color: #374151;">
-                        Bonjour ${agentName},
-                      </p>
-                      <p style="margin: 0 0 15px 0; color: #374151;">
-                        Votre rapport mensuel pour la période <strong>${periodLabel}</strong> est disponible en pièce jointe.
-                      </p>
-                      <p style="margin: 15px 0 0 0; color: #6b7280; font-size: 14px;">
-                        Vous pouvez ouvrir le fichier HTML dans votre navigateur pour consulter votre rapport détaillé.
-                      </p>
-                    </div>
-                    
-                    <div style="text-align: center; color: #6b7280; font-size: 12px; margin-top: 30px;">
-                      <p>Cet email a été généré automatiquement par le système Presence CCR-B.</p>
-                      <p>Pour toute question, contactez votre superviseur.</p>
-                    </div>
+                    <h2 style="color:#2563eb;margin:0 0 12px 0;">Presence CCR-B</h2>
+                    <p style="margin:0 0 10px 0;color:#374151;">Bonjour ${agentName},</p>
+                    <p style="margin:0;color:#374151;">Votre rapport mensuel <strong>${periodLabel}</strong> est en pièce jointe.</p>
                   </div>
                 `,
                 attachments: [
@@ -756,18 +735,29 @@ module.exports = async (req, res) => {
               };
 
               await transporter.sendMail(mailOptions);
-              results.sent++;
-              console.log(`✅ Rapport envoyé à ${agentEmail} (${agentName})`);
-
+              return { ok: true, agentId, agentName };
             } catch (agentError) {
-              console.error(`❌ Erreur pour l'agent ${agent.id}:`, agentError);
-              results.failed++;
-              results.errors.push({
-                agentId: agent.id,
-                agentName: agent.name || agent.email,
+              console.error(`❌ Erreur pour l'agent ${agentId}:`, agentError);
+              return {
+                ok: false,
+                agentId,
+                agentName,
                 error: agentError.message || 'Erreur inconnue'
-              });
+              };
             }
+          });
+
+          for (const outcome of outcomes) {
+            if (outcome && outcome.ok) {
+              results.sent++;
+              continue;
+            }
+            results.failed++;
+            results.errors.push({
+              agentId: outcome?.agentId || null,
+              agentName: outcome?.agentName || 'Agent',
+              error: outcome?.error || 'Erreur inconnue'
+            });
           }
 
           return res.json({
@@ -1743,49 +1733,102 @@ module.exports = async (req, res) => {
     function generateReportHTML(report, agentName, period) {
       const presence = report.presence || {};
       const activities = report.activities || {};
+      const ranking = Array.isArray(report.projectRanking) ? report.projectRanking : [];
+      const aiText = report.comments?.aiSummary || report.comments?.fallbackSummary || '';
+      const safe = (value) =>
+        String(value == null ? '' : value)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+
+      const presenceRate = Number(presence.presenceRate || 0);
+      const workedDays = Number(presence.workedDays || 0);
+      const workingDays = Number(presence.workingDays || 0);
+      const fieldTimeHours = Number(presence.fieldTimeHours || 0);
+      const avgFieldTime = Number(presence.avgFieldTimePerDay || 0);
+      const executionRate = Number(activities.performance?.executionRate || 0);
+      const realized = Number(activities.performance?.realized || 0);
+      const planned = Number(activities.total || 0);
+      const inProgress = Number(activities.performance?.inProgress || 0);
+      const partially = Number(activities.performance?.partiallyRealized || 0);
+
+      const rankRows = ranking
+        .slice(0, 10)
+        .map((row, idx) => {
+          const nm = row.agentName || row.name || `${row.firstName || ''} ${row.lastName || ''}`.trim() || 'Agent';
+          const pr = Number(row.presenceRate || 0).toFixed(1);
+          const tp = Number(row.tep || row.executionRate || 0).toFixed(1);
+          const sc = Number(row.compositeScore || 0).toFixed(1);
+          return `<tr>
+            <td>${idx + 1}</td>
+            <td>${safe(nm)}</td>
+            <td>${pr}%</td>
+            <td>${tp}%</td>
+            <td>${sc}</td>
+          </tr>`;
+        })
+        .join('');
+
       return `<!DOCTYPE html>
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
-  <title>Rapport Mensuel - ${agentName} - ${period}</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rapport Mensuel - ${safe(agentName)} - ${safe(period)}</title>
   <style>
-    body { font-family: Arial, sans-serif; padding: 20px; background: #f8f9fa; }
-    .report-section { margin-bottom: 20px; padding: 20px; background: white; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
-    h1, h2 { color: #2563eb; }
-    .metric { display: inline-block; margin: 10px; padding: 15px; background: #f8f9fa; border-radius: 5px; min-width: 150px; }
-    .metric-value { font-size: 24px; font-weight: bold; color: #2563eb; }
-    .metric-label { font-size: 14px; color: #6b7280; }
+    body{font-family:Segoe UI,Tahoma,Arial,sans-serif;background:#f5f7fb;color:#1f2937;margin:0;padding:24px}
+    .wrap{max-width:1020px;margin:0 auto}
+    .card{background:#fff;border-radius:12px;padding:18px;margin-bottom:16px;box-shadow:0 2px 10px rgba(15,23,42,.06)}
+    .title{margin:0 0 6px 0;color:#1d4ed8}
+    .sub{margin:0;color:#6b7280}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:14px}
+    .kpi{background:#f8fafc;border:1px solid #e5e7eb;border-radius:10px;padding:12px}
+    .kpi .v{font-size:22px;font-weight:700}
+    .kpi .l{font-size:12px;color:#6b7280}
+    table{width:100%;border-collapse:collapse;margin-top:10px}
+    th,td{padding:8px;border-bottom:1px solid #e5e7eb;text-align:left;font-size:13px}
+    th{background:#f8fafc}
+    .muted{color:#6b7280}
   </style>
 </head>
 <body>
-  <h1>Rapport Mensuel - ${agentName}</h1>
-  <h2>Période: ${period}</h2>
-  <div class="report-section">
-    <h3>Présence</h3>
-    <div class="metric">
-      <div class="metric-value">${presence.presenceRate || 0}%</div>
-      <div class="metric-label">Taux de présence</div>
-    </div>
-    <div class="metric">
-      <div class="metric-value">${presence.workedDays || 0}/${presence.workingDays || 0}</div>
-      <div class="metric-label">Jours travaillés</div>
-    </div>
-  </div>
-  <div class="report-section">
-    <h3>Activités</h3>
-    <div class="metric">
-      <div class="metric-value">${activities.performance?.executionRate || 0}%</div>
-      <div class="metric-label">TEP</div>
-    </div>
-    <div class="metric">
-      <div class="metric-value">${activities.total || 0}</div>
-      <div class="metric-label">Planifiées</div>
-    </div>
-    <div class="metric">
-      <div class="metric-value">${activities.performance?.realized || 0}</div>
-      <div class="metric-label">Réalisées</div>
-    </div>
+  <div class="wrap">
+    <section class="card">
+      <h1 class="title">Rapport Mensuel - ${safe(agentName)}</h1>
+      <p class="sub">Période: ${safe(period)}</p>
+      <div class="grid">
+        <div class="kpi"><div class="v">${presenceRate.toFixed(1)}%</div><div class="l">Taux de présence</div></div>
+        <div class="kpi"><div class="v">${workedDays}/${workingDays}</div><div class="l">Jours travaillés</div></div>
+        <div class="kpi"><div class="v">${executionRate.toFixed(1)}%</div><div class="l">TEP</div></div>
+        <div class="kpi"><div class="v">${fieldTimeHours.toFixed(1)}h</div><div class="l">Temps terrain</div></div>
+        <div class="kpi"><div class="v">${avgFieldTime.toFixed(1)}h/j</div><div class="l">Temps moyen / jour</div></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="title" style="font-size:20px">Activités</h2>
+      <div class="grid">
+        <div class="kpi"><div class="v">${planned}</div><div class="l">Planifiées</div></div>
+        <div class="kpi"><div class="v">${realized}</div><div class="l">Réalisées</div></div>
+        <div class="kpi"><div class="v">${partially}</div><div class="l">Partiellement réalisées</div></div>
+        <div class="kpi"><div class="v">${inProgress}</div><div class="l">En cours</div></div>
+      </div>
+    </section>
+
+    ${rankRows ? `<section class="card">
+      <h2 class="title" style="font-size:20px">Classement projet (Top 10)</h2>
+      <table>
+        <thead><tr><th>Rang</th><th>Agent</th><th>Présence</th><th>TEP</th><th>Score</th></tr></thead>
+        <tbody>${rankRows}</tbody>
+      </table>
+    </section>` : ''}
+
+    ${aiText ? `<section class="card">
+      <h2 class="title" style="font-size:20px">Résumé analytique</h2>
+      <p class="muted">${safe(aiText).replace(/\n/g, '<br>')}</p>
+    </section>` : ''}
   </div>
 </body>
 </html>`;
