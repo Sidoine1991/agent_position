@@ -2526,18 +2526,54 @@ async function exportToPDF() {
         
         const element = document.getElementById('ganttContainer');
         
-        // Utiliser html2canvas pour capturer le diagramme
-        const canvas = await html2canvas(element, {
-            scale: 2,
+        const pdfExportScale = 1.35;
+        const pdfJpegQuality = 0.82;
+        const pdfMaxCanvasWidthPx = 2800;
+
+        let canvas = await html2canvas(element, {
+            scale: pdfExportScale,
             useCORS: true,
-            allowTaint: true
+            allowTaint: true,
+            logging: false,
+            backgroundColor: '#ffffff'
+        });
+
+        if (canvas.width > pdfMaxCanvasWidthPx) {
+            const tw = pdfMaxCanvasWidthPx;
+            const th = Math.max(1, Math.round(canvas.height * (tw / canvas.width)));
+            const scaled = document.createElement('canvas');
+            scaled.width = tw;
+            scaled.height = th;
+            const sctx = scaled.getContext('2d');
+            sctx.imageSmoothingEnabled = true;
+            sctx.imageSmoothingQuality = 'high';
+            sctx.drawImage(canvas, 0, 0, tw, th);
+            canvas = scaled;
+        }
+
+        const pdfMaxCanvasHeightPx = 10000;
+        if (canvas.height > pdfMaxCanvasHeightPx) {
+            const th = pdfMaxCanvasHeightPx;
+            const tw = Math.max(1, Math.round(canvas.width * (th / canvas.height)));
+            const scaled = document.createElement('canvas');
+            scaled.width = tw;
+            scaled.height = th;
+            const sctx = scaled.getContext('2d');
+            sctx.imageSmoothingEnabled = true;
+            sctx.imageSmoothingQuality = 'high';
+            sctx.drawImage(canvas, 0, 0, tw, th);
+            canvas = scaled;
+        }
+        
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF({
+            orientation: 'landscape',
+            unit: 'mm',
+            format: 'a4',
+            compress: true
         });
         
-        // Créer le PDF
-        const { jsPDF } = window.jspdf;
-        const pdf = new jsPDF('l', 'mm', 'a4');
-        
-        const imgData = canvas.toDataURL('image/png');
+        const imgData = canvas.toDataURL('image/jpeg', pdfJpegQuality);
         const imgWidth = 297; // Largeur A4 en paysage
         const pageHeight = 210; // Hauteur A4
         const imgHeight = (canvas.height * imgWidth) / canvas.width;
@@ -2557,7 +2593,7 @@ async function exportToPDF() {
         
         // Ajouter l'image
         position = 50;
-        pdf.addImage(imgData, 'PNG', 20, position, imgWidth - 40, (imgHeight - 40));
+        pdf.addImage(imgData, 'JPEG', 20, position, imgWidth - 40, (imgHeight - 40));
         
         // Sauvegarder le PDF
         const fileName = `planning-consolidated-${new Date().toISOString().split('T')[0]}.pdf`;

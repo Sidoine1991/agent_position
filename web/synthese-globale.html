@@ -67,33 +67,28 @@
       margin: 0;
     }
 
-    .summary-table th {
-      background-color: #f8f9fa;
-      color: #212529 !important;
-      font-weight: 600;
-      padding: 0.75rem;
-      vertical-align: middle;
-      text-align: center;
-      border: 1px solid #dee2e6;
-    }
-
+    /* Pas de fond/clair sur tous les th : sinon conflit avec thead (texte blanc sur #f8f9fa). */
     .summary-table thead {
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-      color: white;
       position: sticky;
       top: 0;
       z-index: 10;
+      background: transparent;
     }
 
+    /* Fond bleu uni : un dégradé par cellule donnait des nuances différentes colonne par colonne. */
     .summary-table thead th {
+      background-color: #667eea !important;
+      background-image: none !important;
+      color: #ffffff !important;
       padding: 10px 6px;
       text-align: center;
       font-weight: 600;
-      border: 1px solid rgba(255, 255, 255, 0.3);
+      border: 1px solid rgba(255, 255, 255, 0.28) !important;
       white-space: nowrap;
-      color: white !important;
       font-size: 0.75rem;
       line-height: 1.3;
+      vertical-align: middle;
+      text-shadow: 0 1px 0 rgba(0, 0, 0, 0.12);
     }
 
     /* Bouton email */
@@ -138,15 +133,11 @@
       position: sticky;
       left: 0;
       z-index: 12;
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
       min-width: 60px;
     }
 
     .summary-table thead th:nth-child(2) {
-      position: sticky;
       left: 60px;
-      z-index: 12;
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
       min-width: 80px;
     }
 
@@ -154,7 +145,6 @@
       position: sticky;
       left: 140px;
       z-index: 12;
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
       min-width: 180px;
     }
 
@@ -185,14 +175,6 @@
       z-index: 9;
       background: white;
       min-width: 80px;
-    }
-
-    .summary-table tbody td:nth-child(3) {
-      position: sticky;
-      left: 140px;
-      z-index: 9;
-      background: white;
-      min-width: 180px;
     }
 
     .summary-table tbody td:nth-child(3) {
@@ -237,12 +219,27 @@
     }
 
     .summary-table td.email-cell {
-      font-size: 0.75rem;
-      color: #6c757d;
+      font-size: 0.72rem;
+      color: #495057;
       text-align: left !important;
-      padding-left: 12px !important;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      padding: 8px 10px !important;
+      max-width: 220px;
+      vertical-align: middle;
+    }
+
+    .summary-table td.email-cell .email-line {
+      display: block;
+      word-break: break-word;
+      line-height: 1.25;
+      margin-bottom: 4px;
+      color: #495057;
+    }
+
+    .summary-table td.email-cell .email-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
     }
 
     .summary-table .metric-cell {
@@ -345,6 +342,20 @@
       font-size: 0.9rem;
       opacity: 0.9;
     }
+
+    /* Clone pour export PDF : éviter position sticky (artefacts html2canvas) */
+    .synthese-pdf-export-clone .summary-table thead,
+    .synthese-pdf-export-clone .summary-table thead th,
+    .synthese-pdf-export-clone .summary-table tbody td {
+      position: static !important;
+      left: auto !important;
+    }
+
+    .synthese-pdf-export-clone .summary-table thead th {
+      background-color: #667eea !important;
+      background-image: none !important;
+      color: #ffffff !important;
+    }
   </style>
 </head>
 
@@ -412,8 +423,11 @@
           <button type="button" class="btn btn-success btn-sm me-2" onclick="downloadReportHTML()" title="Télécharger le rapport en HTML">
             <i class="bi bi-file-earmark-arrow-down me-1"></i>Télécharger HTML
           </button>
-          <button type="button" class="btn btn-primary btn-sm" onclick="exportToHTML()">
+          <button type="button" class="btn btn-primary btn-sm me-2" onclick="exportToHTML()">
             <i class="bi bi-file-earmark-code me-1"></i>Exporter HTML
+          </button>
+          <button type="button" class="btn btn-danger btn-sm" onclick="exportToPDF()" title="Export PDF paysage (tout le contenu : statistiques + tableau)">
+            <i class="bi bi-file-earmark-pdf me-1"></i>Exporter PDF
           </button>
         </div>
       </div>
@@ -505,6 +519,7 @@
         method: opts.method || 'GET',
         headers,
         body: opts.body instanceof FormData ? opts.body : (opts.body ? JSON.stringify(opts.body) : undefined),
+        cache: opts.cache !== undefined ? opts.cache : 'default',
       });
 
       if (res.status === 401) {
@@ -540,6 +555,176 @@
 
       const ct = res.headers.get('content-type') || '';
       return ct.includes('application/json') ? await res.json() : await res.text();
+    }
+
+    function isTransientNetworkError(err) {
+      if (!err) return false;
+      const msg = String(err.message || '');
+      const name = err.name || '';
+      if (name === 'TypeError' && (
+        msg.includes('Failed to fetch') ||
+        msg.includes('NetworkError') ||
+        msg.includes('Load failed')
+      )) return true;
+      return false;
+    }
+
+    /** Plusieurs tentatives avec backoff pour erreurs réseau (connexion saturée, SW, coupure). */
+    async function apiWithRetry(path, opts = {}, maxAttempts = 4) {
+      let lastErr;
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        if (attempt > 0) {
+          await new Promise(r => setTimeout(r, 350 * Math.pow(2, attempt - 1)));
+        }
+        try {
+          return await api(path, opts);
+        } catch (e) {
+          lastErr = e;
+          if (!isTransientNetworkError(e) || attempt === maxAttempts - 1) throw e;
+        }
+      }
+      throw lastErr;
+    }
+
+    function buildErrorSummaryRow(agent) {
+      return {
+        agentId: agent.id || agent.user_id,
+        agentName: agent.name || `${agent.first_name || ''} ${agent.last_name || ''}`.trim() || agent.email,
+        email: agent.email,
+        project: agent.project_name || agent.project,
+        presenceRate: 0,
+        workedDays: 0,
+        totalDays: 20,
+        permissionDays: 0,
+        fieldTimeHours: 0,
+        missionsCount: 0,
+        avgHoursPerMissionPerDay: 0,
+        plannedTotal: 0,
+        realizedTotal: 0,
+        partiallyRealizedTotal: 0,
+        inProgressTotal: 0,
+        notRealizedTotal: 0,
+        tepRate: 0,
+        compositeScore: 0,
+        rank: null,
+        error: true
+      };
+    }
+
+    /** Aligné sur users.expected_days_per_month (défaut 20). */
+    function resolveExpectedDaysFromProfile(agentLike) {
+      const n = Number(agentLike && agentLike.expected_days_per_month);
+      if (Number.isFinite(n) && n > 0) return Math.min(31, Math.round(n));
+      return 20;
+    }
+
+    /** Construit une ligne de synthèse à partir de la réponse API rapport mensuel (même logique que synthesisRowFromMonthlyReport). */
+    function buildAgentSummaryRowFromReport(agent, report) {
+      if (!report || report.success === false) {
+        throw new Error((report && report.error) || 'Rapport indisponible');
+      }
+
+      const presence = report.presence || report.meta?.presence || {};
+      const activities = report.activities || report.meta?.activities || {};
+      const metaAgent = report.meta && report.meta.agent ? report.meta.agent : null;
+      const denomProfile = resolveExpectedDaysFromProfile(metaAgent || agent);
+
+      let workedDays = 0;
+      let workingDays = denomProfile;
+      let presenceRate = 0;
+      let fieldTimeHours = 0;
+      let missionsCount = 0;
+      let permissionDays = 0;
+
+      const currentAgentId = String((agent.id != null ? agent.id : '') || (agent.user_id != null ? agent.user_id : ''));
+      if (report.projectRanking && Array.isArray(report.projectRanking)) {
+        const agentRankingEntry = report.projectRanking.find(entry =>
+          String(entry.agentId || entry.agent_id || entry.id) === currentAgentId
+        );
+        if (agentRankingEntry) {
+          workedDays = Number(agentRankingEntry.workedDays || agentRankingEntry.attendanceDays || agentRankingEntry.presenceDays || 0);
+          workingDays = Number(agentRankingEntry.workingDays || agentRankingEntry.totalWorkingDays || denomProfile);
+          presenceRate = Number(agentRankingEntry.presenceRate || agentRankingEntry.presence_rate || 0);
+          fieldTimeHours = Number(agentRankingEntry.fieldTimeHours || agentRankingEntry.field_time_hours || 0);
+          missionsCount = Number(agentRankingEntry.missionsCount || agentRankingEntry.missions_count || agentRankingEntry.completedMissionsCount || 0);
+        }
+      }
+
+      if (workedDays === 0 || presenceRate === 0) {
+        const reportWorkedDays = Number(presence.workedDays || presence.daysWithPresence || presence.attendanceDays || 0);
+        const reportWorkingDays = Number(presence.workingDays || presence.totalWorkingDays || denomProfile);
+        const reportPresenceRate = Number(presence.presenceRate || 0);
+
+        if (reportWorkedDays > workedDays) {
+          workedDays = reportWorkedDays;
+        }
+        if (reportWorkingDays > 0) {
+          workingDays = reportWorkingDays;
+        }
+        if (reportPresenceRate > 0) {
+          presenceRate = reportPresenceRate;
+        }
+
+        if (presenceRate === 0 && workingDays > 0 && workedDays > 0) {
+          presenceRate = Math.round((workedDays / workingDays) * 1000) / 10;
+        }
+      }
+
+      permissionDays = Number(presence.permissionDays || 0);
+
+      if (fieldTimeHours === 0) {
+        fieldTimeHours = Number(presence.fieldTimeHours || presence.fieldTime || 0);
+      }
+      if (missionsCount === 0) {
+        missionsCount = Number(presence.missionsCount || presence.missions_count || 0);
+      }
+
+      workingDays = denomProfile;
+      if (denomProfile > 0 && Number.isFinite(workedDays)) {
+        presenceRate = Math.round((workedDays / denomProfile) * 1000) / 10;
+      }
+
+      const tepRate = Number(activities.performance?.executionRate || activities.tep || activities.performance?.tep || 0);
+      const plannedTotal = Number(activities.total || 0);
+      const realizedTotal = Number(activities.performance?.realized || activities.realized || 0);
+      const partiallyRealizedTotal = Number(activities.performance?.partiallyRealized || activities.partiallyRealized || activities.partially_realized || 0);
+      const inProgressTotal = Number(activities.performance?.inProgress || activities.inProgress || activities.in_progress || 0);
+      const notRealizedTotal = Math.max(0, plannedTotal - (realizedTotal + partiallyRealizedTotal + inProgressTotal));
+
+      let avgHoursPerMissionPerDay = 0;
+      if (missionsCount > 0) {
+        avgHoursPerMissionPerDay = fieldTimeHours / missionsCount;
+      }
+
+      const fieldTimeScore = Math.min(100, (fieldTimeHours / 160) * 100);
+      const presenceForComposite = Math.min(100, presenceRate);
+      const compositeScore = Math.min(
+        100,
+        presenceForComposite * 0.7 + tepRate * 0.15 + fieldTimeScore * 0.15
+      );
+
+      return {
+        agentId: agent.id || agent.user_id,
+        agentName: agent.name || `${agent.first_name || ''} ${agent.last_name || ''}`.trim() || agent.email,
+        email: agent.email,
+        project: agent.project_name || agent.project,
+        presenceRate: presenceRate,
+        workedDays: workedDays,
+        totalDays: workingDays,
+        permissionDays: permissionDays,
+        fieldTimeHours: fieldTimeHours,
+        missionsCount: missionsCount,
+        avgHoursPerMissionPerDay: avgHoursPerMissionPerDay,
+        plannedTotal: plannedTotal,
+        realizedTotal: realizedTotal,
+        partiallyRealizedTotal: partiallyRealizedTotal,
+        inProgressTotal: inProgressTotal,
+        notRealizedTotal: notRealizedTotal,
+        tepRate: tepRate,
+        compositeScore: compositeScore,
+        rank: null,
+        error: false
+      };
     }
 
     // Normaliser un nom de projet (trim + espaces)
@@ -659,244 +844,87 @@
         loadingText.textContent = `Chargement des rapports (0/${agentsToProcess.length})...`;
         summaryData = [];
 
-        // Charger le rapport de chaque agent
-        for (let i = 0; i < agentsToProcess.length; i++) {
-          const agent = agentsToProcess[i];
-          loadingText.textContent = `Chargement des rapports (${i + 1}/${agentsToProcess.length})... ${agent.name || agent.email}`;
+        const monthlyReportParams = (agent) =>
+          new URLSearchParams({
+            agentId: agent.id || agent.user_id,
+            month: monthValue,
+            ai: '0'
+          }).toString();
 
-          try {
-            // Call the monthly report endpoint with GET and query parameters
-            const params = new URLSearchParams({
-              agentId: agent.id || agent.user_id,
-              month: monthValue,
-              ai: '0' // Disable AI for faster processing
-            });
+        let usedBatch = false;
 
-            console.log(`Chargement du rapport pour l'agent ${agent.id || agent.user_id}...`);
-            const report = await api(`/agents/monthly-report?${params.toString()}`);
-            console.log('Réponse brute de l\'API:', JSON.stringify(report, null, 2));
-
-            // Vérifier la structure de la réponse
-            if (report && report.success !== false) {
-              // Le rapport mensuel retourne directement report.presence et report.activities
-              // Pas besoin de report.data
-              const presence = report.presence || report.meta?.presence || {};
-              const activities = report.activities || report.meta?.activities || {};
-
-              console.log('🔍 Structure complète du rapport reçu:', {
-                hasPresence: !!presence,
-                hasActivities: !!activities,
-                presenceKeys: Object.keys(presence || {}),
-                activitiesKeys: Object.keys(activities || {}),
-                presenceObject: presence,
-                activitiesObject: activities,
-                reportKeys: Object.keys(report || {})
-              });
-
-              // Vérifier si les données viennent bien de l'API
-              if (!presence || Object.keys(presence).length === 0) {
-                console.error('❌ ERREUR: Aucune donnée de présence trouvée dans le rapport!');
-                console.error('Rapport complet:', JSON.stringify(report, null, 2));
-              }
-
-              if (!activities || Object.keys(activities).length === 0) {
-                console.warn('⚠️ Aucune donnée d\'activités trouvée dans le rapport');
-              }
-
-              // Extraire les valeurs de présence avec plusieurs fallbacks
-              // Utiliser les mêmes sources que dans agent-dashboard.html pour garantir la cohérence
-              // 1. Vérifier d'abord dans le classement du projet (projectRanking) si disponible
-              let workedDays = 0;
-              let workingDays = 22;
-              let presenceRate = 0;
-              let fieldTimeHours = 0;
-              let missionsCount = 0;
-              let permissionDays = 0;
-
-              const currentAgentId = String(agent.id || agent.user_id);
-              if (report.projectRanking && Array.isArray(report.projectRanking)) {
-                const agentRankingEntry = report.projectRanking.find(entry => 
-                  String(entry.agentId || entry.agent_id || entry.id) === currentAgentId
-                );
-                if (agentRankingEntry) {
-                  // Utiliser les valeurs du classement si disponibles
-                  workedDays = Number(agentRankingEntry.workedDays || agentRankingEntry.attendanceDays || agentRankingEntry.presenceDays || 0);
-                  workingDays = Number(agentRankingEntry.workingDays || agentRankingEntry.totalWorkingDays || 22);
-                  presenceRate = Number(agentRankingEntry.presenceRate || agentRankingEntry.presence_rate || 0);
-                  fieldTimeHours = Number(agentRankingEntry.fieldTimeHours || agentRankingEntry.field_time_hours || 0);
-                  missionsCount = Number(agentRankingEntry.missionsCount || agentRankingEntry.missions_count || agentRankingEntry.completedMissionsCount || 0);
-                  console.log('✅ Données extraites depuis projectRanking pour agent', currentAgentId);
-                }
-              }
-
-              // 2. Fallback: utiliser les valeurs du rapport (report.presence) si le classement n'a pas de valeurs
-              // Le rapport mensuel retourne directement presence.workedDays, presence.workingDays, etc.
-              // Ces valeurs sont calculées depuis les checkins et missions dans summarizePresence()
-              if (workedDays === 0 || presenceRate === 0) {
-                const reportWorkedDays = Number(presence.workedDays || presence.daysWithPresence || presence.attendanceDays || 0);
-                const reportWorkingDays = Number(presence.workingDays || presence.totalWorkingDays || 22);
-                const reportPresenceRate = Number(presence.presenceRate || 0);
-                
-                // Utiliser les valeurs du rapport si elles sont meilleures (non nulles)
-                if (reportWorkedDays > workedDays) {
-                  workedDays = reportWorkedDays;
-                }
-                if (reportWorkingDays > 0) {
-                  workingDays = reportWorkingDays;
-                }
-                if (reportPresenceRate > 0) {
-                  presenceRate = reportPresenceRate;
-                }
-                
-                // Si presenceRate est toujours 0, le calculer depuis workedDays et workingDays
-                if (presenceRate === 0 && workingDays > 0 && workedDays > 0) {
-                  presenceRate = Math.round((workedDays / workingDays) * 1000) / 10;
-                }
-              }
-
-              // Extraire les jours permissionnaires
-              permissionDays = Number(presence.permissionDays || 0);
-
-              // Extraire le temps terrain et les missions depuis le rapport si non trouvés dans le classement
-              if (fieldTimeHours === 0) {
-                fieldTimeHours = Number(presence.fieldTimeHours || presence.fieldTime || 0);
-              }
-              if (missionsCount === 0) {
-                missionsCount = Number(presence.missionsCount || presence.missions_count || 0);
-              }
-
-              // Extraire les activités - vérifier plusieurs emplacements (même logique que agent-dashboard.html)
-              const tepRate = Number(activities.performance?.executionRate || activities.tep || activities.performance?.tep || 0);
-              const plannedTotal = Number(activities.total || 0);
-              const realizedTotal = Number(activities.performance?.realized || activities.realized || 0);
-              const partiallyRealizedTotal = Number(activities.performance?.partiallyRealized || activities.partiallyRealized || activities.partially_realized || 0);
-              const inProgressTotal = Number(activities.performance?.inProgress || activities.inProgress || activities.in_progress || 0);
-              
-              // Calculer non réalisé comme : planifié - (réalisé + en cours + partiellement réalisé)
-              const notRealizedTotal = Math.max(0, plannedTotal - (realizedTotal + partiallyRealizedTotal + inProgressTotal));
-
-              console.log('📊 Données extraites détaillées pour agent', agent.id || agent.user_id, ':', {
-                presenceRaw: presence,
-                workedDays,
-                workingDays,
-                permissionDays,
-                presenceRate,
-                fieldTimeHours,
-                missionsCount,
-                totalCheckins: presence.totalCheckins || 0,
-                activitiesRaw: activities,
-                plannedTotal,
-                realizedTotal,
-                partiallyRealizedTotal,
-                inProgressTotal,
-                notRealizedTotal,
-                tepRate
-              });
-
-              // Vérification: si workedDays est suspect (1 ou 0 alors qu'il y a des checkins), utiliser totalCheckins comme indicateur
-              const totalCheckins = Number(presence.totalCheckins || 0);
-              if ((workedDays === 1 || workedDays === 0) && totalCheckins > 1) {
-                console.warn('⚠️ ATTENTION: workedDays suspect pour agent', currentAgentId, {
-                  workedDays,
-                  totalCheckins,
-                  presenceObject: presence,
-                  fromRanking: report.projectRanking?.find(e => String(e.agentId || e.agent_id || e.id) === currentAgentId)
-                });
-                // Si workedDays est 1 mais qu'il y a plusieurs checkins, essayer de déduire depuis totalCheckins
-                // Un checkin par jour minimum, donc workedDays devrait être au moins égal au nombre de jours uniques avec checkins
-                // Mais on ne peut pas le calculer sans les données brutes, donc on garde la valeur de l'API
-              }
-
-              // Calculer les heures moyennes par mission par jour
-              // Si missionsCount > 0 et workedDays > 0, alors heures par mission par jour = fieldTimeHours / (missionsCount * workedDays)
-              // Sinon, si missionsCount > 0, heures par mission = fieldTimeHours / missionsCount
-              let avgHoursPerMissionPerDay = 0;
-              if (false) { // Disabled to use correct logic in else if
-                avgHoursPerMissionPerDay = fieldTimeHours / (missionsCount * workedDays);
-              } else if (missionsCount > 0) {
-                avgHoursPerMissionPerDay = fieldTimeHours / missionsCount;
-              }
-
-              // Normaliser le temps terrain pour le score (max 160h/mois = 100%)
-              const fieldTimeScore = Math.min(100, (fieldTimeHours / 160) * 100);
-              const compositeScore = (presenceRate * 0.7) + (tepRate * 0.15) + (fieldTimeScore * 0.15);
-
-              console.log('📊 Données calculées pour synthèse:', {
-                agentId: agent.id || agent.user_id,
-                presenceRate,
-                workedDays,
-                workingDays,
-                permissionDays,
-                fieldTimeHours,
-                missionsCount,
-                avgHoursPerMissionPerDay,
-                tepRate
-              });
-
-              summaryData.push({
-                agentId: agent.id || agent.user_id,
-                agentName: agent.name || `${agent.first_name || ''} ${agent.last_name || ''}`.trim() || agent.email,
-                email: agent.email,
-                project: agent.project_name || agent.project,
-                presenceRate: presenceRate,
-                workedDays: workedDays,
-                totalDays: workingDays,
-                permissionDays: permissionDays,
-                fieldTimeHours: fieldTimeHours,
-                missionsCount: missionsCount,
-                avgHoursPerMissionPerDay: avgHoursPerMissionPerDay,
-                plannedTotal: plannedTotal,
-                realizedTotal: realizedTotal,
-                partiallyRealizedTotal: partiallyRealizedTotal,
-                inProgressTotal: inProgressTotal,
-                notRealizedTotal: notRealizedTotal,
-                tepRate: tepRate,
-                compositeScore: compositeScore,
-                rank: null // Sera rempli si disponible
-              });
-            }
-          } catch (error) {
-            console.error(`Erreur lors du chargement du rapport pour ${agent.name || agent.email}:`, error);
-            // Ajouter quand même l'agent avec des valeurs vides
-            summaryData.push({
-              agentId: agent.id || agent.user_id,
-              agentName: agent.name || `${agent.first_name || ''} ${agent.last_name || ''}`.trim() || agent.email,
-              email: agent.email,
-              project: agent.project_name || agent.project,
-              presenceRate: 0,
-              workedDays: 0,
-              totalDays: 22,
-              permissionDays: 0,
-              fieldTimeHours: 0,
-              missionsCount: 0,
-              avgHoursPerMissionPerDay: 0,
-              plannedTotal: 0,
-              realizedTotal: 0,
-              partiallyRealizedTotal: 0,
-              inProgressTotal: 0,
-              notRealizedTotal: 0,
-              tepRate: 0,
-              compositeScore: 0,
-              rank: null,
-              error: true
-            });
+        // 1) Une seule requête serveur : évite ERR_FAILED (limite de connexions HTTP du navigateur)
+        try {
+          loadingText.textContent = 'Génération de la synthèse côté serveur...';
+          const batchParams = new URLSearchParams({ month: monthValue });
+          if (projectFilter) batchParams.set('project', projectFilter);
+          const batch = await api('/agents/synthesis-summary?' + batchParams.toString());
+          if (batch && batch.success && Array.isArray(batch.rows)) {
+            summaryData = batch.rows;
+            usedBatch = true;
           }
-
-          // Petit délai pour ne pas surcharger le serveur
-          await new Promise(resolve => setTimeout(resolve, 100));
+        } catch (e) {
+          console.warn('Synthèse groupée indisponible, mode agent par agent :', e.message || e);
         }
 
-        // Trier par score composite décroissant
-        summaryData.sort((a, b) => b.compositeScore - a.compositeScore);
+        if (!usedBatch) {
+          loadingText.textContent = `Chargement des rapports (0/${agentsToProcess.length})...`;
+          for (let i = 0; i < agentsToProcess.length; i++) {
+            const agent = agentsToProcess[i];
+            loadingText.textContent = `Chargement des rapports (${i + 1}/${agentsToProcess.length})... ${agent.name || agent.email}`;
 
-        // Ajouter les rangs
-        summaryData.forEach((data, index) => {
-          data.rank = index + 1;
-        });
+            try {
+              const report = await apiWithRetry(
+                `/agents/monthly-report?${monthlyReportParams(agent)}`,
+                { cache: 'no-store' }
+              );
+              summaryData.push(buildAgentSummaryRowFromReport(agent, report));
+            } catch (error) {
+              console.warn(`Rapport agent ${agent.id || agent.user_id}:`, error.message || error);
+              summaryData.push(buildErrorSummaryRow(agent));
+            }
+
+            await new Promise((resolve) => setTimeout(resolve, 350));
+          }
+
+          const failedRows = summaryData.filter((row) => row.error);
+          if (failedRows.length > 0) {
+            loadingText.textContent = `Nouvelle tentative (${failedRows.length} agent(s) en échec)...`;
+            await new Promise((r) => setTimeout(r, 1200));
+            for (const row of failedRows) {
+              const agent = agentsToProcess.find(
+                (a) => String(a.id || a.user_id) === String(row.agentId)
+              );
+              if (!agent) continue;
+              try {
+                const report = await apiWithRetry(
+                  `/agents/monthly-report?${monthlyReportParams(agent)}`,
+                  { cache: 'no-store' }
+                );
+                const fresh = buildAgentSummaryRowFromReport(agent, report);
+                Object.assign(row, fresh);
+              } catch (e) {
+                console.warn(`Seconde passe échouée pour ${row.agentName}:`, e.message || e);
+              }
+            }
+          }
+
+          summaryData.sort((a, b) => b.compositeScore - a.compositeScore);
+          summaryData.forEach((data, index) => {
+            data.rank = index + 1;
+          });
+        }
 
         // Afficher le tableau
         renderSummaryTable();
         renderStatsSummary();
+
+        const failedCount = summaryData.filter((d) => d.error).length;
+        if (failedCount > 0) {
+          alert(
+            `${failedCount} agent(s) n'ont pas pu être chargés (réseau ou serveur). Les lignes marquées « incomplet » affichent des zéros. Réessayez « Charger la synthèse » dans quelques instants.`
+          );
+        }
 
       } catch (error) {
         console.error('Erreur chargement synthèse:', error);
@@ -914,14 +942,17 @@
         return;
       }
 
+      const loaded = summaryData.filter((d) => !d.error);
+      const forStats = loaded.length > 0 ? loaded : summaryData;
       const totalAgents = summaryData.length;
-      const avgPresence = summaryData.reduce((sum, d) => sum + d.presenceRate, 0) / totalAgents;
-      const avgTEP = summaryData.reduce((sum, d) => sum + d.tepRate, 0) / totalAgents;
-      const avgFieldTime = summaryData.reduce((sum, d) => sum + d.fieldTimeHours, 0) / totalAgents;
-      const avgComposite = summaryData.reduce((sum, d) => sum + d.compositeScore, 0) / totalAgents;
-      const totalFieldTime = summaryData.reduce((sum, d) => sum + d.fieldTimeHours, 0);
-      const totalWorkedDays = summaryData.reduce((sum, d) => sum + d.workedDays, 0);
-      const totalPermissionDays = summaryData.reduce((sum, d) => sum + (d.permissionDays || 0), 0);
+      const nAvg = forStats.length || 1;
+      const avgPresence = forStats.reduce((sum, d) => sum + d.presenceRate, 0) / nAvg;
+      const avgTEP = forStats.reduce((sum, d) => sum + d.tepRate, 0) / nAvg;
+      const avgFieldTime = forStats.reduce((sum, d) => sum + d.fieldTimeHours, 0) / nAvg;
+      const avgComposite = forStats.reduce((sum, d) => sum + d.compositeScore, 0) / nAvg;
+      const totalFieldTime = forStats.reduce((sum, d) => sum + d.fieldTimeHours, 0);
+      const totalWorkedDays = forStats.reduce((sum, d) => sum + d.workedDays, 0);
+      const totalPermissionDays = forStats.reduce((sum, d) => sum + (d.permissionDays || 0), 0);
 
       statsContainer.innerHTML = `
         <div class="stat-card">
@@ -1012,17 +1043,26 @@
           ? `${avgHoursPerMissionPerDay.toFixed(2)}h`
           : '0h';
 
-        const emailIcon = data.email ? 
-          `<button class="btn-email" onclick="sendReportToAgent(${data.agentId}, '${escapeHtml(data.email)}', '${escapeHtml(data.agentName)}', '${data.project || ''}')" title="Envoyer le rapport par email">
-            <i class="bi bi-envelope"></i>
-          </button>` : 
-          '<span class="text-muted" title="Email non disponible">-</span>';
-        
+        const emailCell = data.email
+          ? `<div class="email-actions">
+              <span class="email-line">${escapeHtml(data.email)}</span>
+              <button type="button" class="btn-email" onclick="sendReportToAgent(${data.agentId}, ${JSON.stringify(data.email)}, ${JSON.stringify(data.agentName)}, ${JSON.stringify(data.project || '')})" title="Envoyer le rapport par email">
+                <i class="bi bi-envelope"></i>
+              </button>
+            </div>`
+          : '<span class="text-muted">—</span>';
+
+        const agentCell =
+          escapeHtml(data.agentName) +
+          (data.error
+            ? ' <span class="badge bg-warning text-dark" title="Rapport non chargé (réseau). Utilisez « Charger la synthèse » à nouveau.">incomplet</span>'
+            : '');
+
         tableHTML += `
           <tr${errorRow}>
             <td class="rank-cell">${data.rank}</td>
-            <td class="email-cell">${emailIcon}</td>
-            <td class="agent-name">${escapeHtml(data.agentName)}</td>
+            <td class="email-cell">${emailCell}</td>
+            <td class="agent-name">${agentCell}</td>
             <td class="${presenceClass} metric-cell">${data.presenceRate.toFixed(1)}%</td>
             <td class="number-cell">${data.workedDays}</td>
             <td class="number-cell">${data.permissionDays || 0}</td>
@@ -1071,7 +1111,7 @@
 
       // En-têtes CSV
       const headers = [
-        'Rang', 'Agent', 'Projet',
+        'Rang', 'Email', 'Agent', 'Projet',
         'Taux Présence (%)', 'Jours Présents', 'Jours Permissionnaires', 'Jours Ouvrés',
         'Temps Terrain Total (h)', 'Nombre Missions', 'Heures par Mission par Jour',
         'Activités Planifiées', 'Activités Réalisées', 'Activités Partiellement réalisées', 'Activités En cours', 'Activités Non réalisées',
@@ -1081,6 +1121,7 @@
       // Lignes de données
       const rows = summaryData.map(data => [
         data.rank,
+        data.email || '',
         data.agentName,
         data.project || '',
         data.presenceRate.toFixed(1),
@@ -1144,8 +1185,18 @@
   <style>
     body { padding: 20px; background: #f8f9fa; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
     .summary-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-    .summary-table thead { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; }
-    .summary-table th { padding: 12px 8px; text-align: center; font-weight: 600; border: 1px solid rgba(255, 255, 255, 0.2); }
+    .summary-table thead { background: transparent; }
+    .summary-table thead th {
+      background-color: #667eea !important;
+      background-image: none !important;
+      color: #ffffff !important;
+      padding: 12px 8px;
+      text-align: center;
+      font-weight: 600;
+      border: 1px solid rgba(255, 255, 255, 0.28) !important;
+      vertical-align: middle;
+      text-shadow: 0 1px 0 rgba(0, 0, 0, 0.12);
+    }
     .summary-table td { padding: 10px 8px; text-align: center; border: 1px solid #dee2e6; }
     .summary-table tbody tr:nth-child(even) { background-color: #f8f9fa; }
     .agent-name { font-weight: 600; color: #2c3e50; text-align: left !important; padding-left: 15px !important; }
@@ -1460,6 +1511,184 @@
         loadingOverlay.style.display = 'none';
       }
     }
+
+    function loadScript(src) {
+      return new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = src;
+        s.onload = resolve;
+        s.onerror = () => reject(new Error('Chargement échoué: ' + src));
+        document.head.appendChild(s);
+      });
+    }
+
+    async function ensurePdfLibs() {
+      if (!window.jspdf || !window.jspdf.jsPDF) {
+        await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+      }
+      if (typeof window.html2canvas !== 'function' && typeof html2canvas !== 'function') {
+        await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+      }
+    }
+
+    /**
+     * Exporte la synthèse (en-tête + cartes stats + tableau) en PDF paysage A4.
+     * Découpe sur plusieurs pages si nécessaire pour conserver toutes les colonnes du tableau.
+     */
+    async function exportToPDF() {
+      if (summaryData.length === 0) {
+        alert('Aucune donnée à exporter. Chargez d\'abord la synthèse.');
+        return;
+      }
+
+      const loadingOverlay = document.getElementById('loading-overlay');
+      const loadingText = document.getElementById('loading-text');
+      loadingOverlay.style.display = 'flex';
+      loadingText.textContent = 'Chargement des librairies PDF...';
+
+      let exportRoot = null;
+      try {
+        await ensurePdfLibs();
+        const html2canvasFn = window.html2canvas || html2canvas;
+        if (typeof html2canvasFn !== 'function') {
+          throw new Error('html2canvas indisponible après chargement');
+        }
+        const { jsPDF } = window.jspdf;
+
+        const monthValue = document.getElementById('month-filter').value;
+        const projectSelect = document.getElementById('project-filter');
+        const projectKey = projectSelect.value;
+        const projectLabel = projectSelect.options[projectSelect.selectedIndex]?.text || projectKey || 'Tous les projets';
+
+        exportRoot = document.createElement('div');
+        exportRoot.className = 'synthese-pdf-export-clone';
+        exportRoot.setAttribute('aria-hidden', 'true');
+        exportRoot.style.cssText =
+          'position:fixed;left:-12000px;top:0;background:#fff;padding:24px;box-sizing:border-box;width:max-content;max-width:none;font-family:Segoe UI,Tahoma,sans-serif;z-index:-1;';
+
+        const head = document.createElement('div');
+        head.innerHTML =
+          '<h2 style="margin:0 0 8px;color:#2c3e50;font-size:1.35rem;">Synthèse globale des rapports</h2>' +
+          '<p style="margin:0 0 4px;color:#495057;font-size:0.95rem;">' +
+          escapeHtml(projectLabel) +
+          ' — ' +
+          escapeHtml(monthValue) +
+          '</p>' +
+          '<p style="margin:0 0 20px;color:#6c757d;font-size:0.85rem;">Généré le ' +
+          new Date().toLocaleString('fr-FR') +
+          '</p>';
+        exportRoot.appendChild(head);
+
+        const statsEl = document.getElementById('stats-summary');
+        if (statsEl && statsEl.innerHTML.trim() && statsEl.style.display !== 'none') {
+          const statsClone = statsEl.cloneNode(true);
+          statsClone.style.display = 'grid';
+          statsClone.removeAttribute('id');
+          exportRoot.appendChild(statsClone);
+        }
+
+        const tableEl = document.querySelector('.summary-table');
+        if (!tableEl) {
+          throw new Error('Tableau introuvable');
+        }
+        exportRoot.appendChild(tableEl.cloneNode(true));
+
+        document.body.appendChild(exportRoot);
+
+        loadingText.textContent = 'Génération du PDF (capture du contenu)...';
+
+        // Capture raster + JPEG : sans plafond de largeur, un tableau très large (scroll X) duplique
+        // des milliers de pixels par page → PDF de dizaines de Mo.
+        const pdfExportScale = 1.35;
+        const pdfJpegQuality = 0.82;
+        const pdfMaxCanvasWidthPx = 2800;
+
+        let canvas = await html2canvasFn(exportRoot, {
+          scale: pdfExportScale,
+          useCORS: true,
+          allowTaint: true,
+          logging: false,
+          backgroundColor: '#ffffff',
+          windowWidth: exportRoot.scrollWidth,
+          windowHeight: exportRoot.scrollHeight
+        });
+
+        if (canvas.width > pdfMaxCanvasWidthPx) {
+          const tw = pdfMaxCanvasWidthPx;
+          const th = Math.max(1, Math.round(canvas.height * (tw / canvas.width)));
+          const scaled = document.createElement('canvas');
+          scaled.width = tw;
+          scaled.height = th;
+          const sctx = scaled.getContext('2d');
+          sctx.imageSmoothingEnabled = true;
+          sctx.imageSmoothingQuality = 'high';
+          sctx.drawImage(canvas, 0, 0, tw, th);
+          canvas = scaled;
+        }
+
+        const pdf = new jsPDF({
+          orientation: 'landscape',
+          unit: 'mm',
+          format: 'a4',
+          compress: true
+        });
+        const margin = 8;
+        const pageWidth = pdf.internal.pageSize.getWidth();
+        const pageHeight = pdf.internal.pageSize.getHeight();
+        const imgWidth = pageWidth - margin * 2;
+        const ratio = imgWidth / canvas.width;
+        const usableHeight = pageHeight - margin * 2;
+
+        let sourceY = 0;
+        let pageIndex = 0;
+        while (sourceY < canvas.height) {
+          const maxSlicePx = Math.max(1, Math.floor(usableHeight / ratio));
+          let sliceHeightPx = Math.min(canvas.height - sourceY, maxSlicePx);
+          if (sliceHeightPx <= 0) {
+            sliceHeightPx = Math.min(canvas.height - sourceY, 1);
+          }
+          const sliceCanvas = document.createElement('canvas');
+          sliceCanvas.width = canvas.width;
+          sliceCanvas.height = Math.ceil(sliceHeightPx);
+          const ctx = sliceCanvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, sliceCanvas.width, sliceCanvas.height);
+          ctx.drawImage(
+            canvas,
+            0,
+            sourceY,
+            canvas.width,
+            sliceHeightPx,
+            0,
+            0,
+            canvas.width,
+            sliceHeightPx
+          );
+          const sliceData = sliceCanvas.toDataURL('image/jpeg', pdfJpegQuality);
+          const sliceH = sliceHeightPx * ratio;
+          if (pageIndex > 0) {
+            pdf.addPage('a4', 'landscape');
+          }
+          pdf.addImage(sliceData, 'JPEG', margin, margin, imgWidth, sliceH);
+          sourceY += sliceHeightPx;
+          pageIndex++;
+        }
+
+        const safeProject = String(projectKey || 'tous_projets').replace(/[^\w\-]/g, '_');
+        const monthLabel = monthValue.replace('-', '_');
+        pdf.save(`Synthese_${safeProject}_${monthLabel}.pdf`);
+      } catch (e) {
+        console.error('exportToPDF', e);
+        alert('Erreur lors de l\'export PDF : ' + (e.message || String(e)));
+      } finally {
+        if (exportRoot && exportRoot.parentNode) {
+          exportRoot.parentNode.removeChild(exportRoot);
+        }
+        loadingOverlay.style.display = 'none';
+      }
+    }
+
+    window.exportToPDF = exportToPDF;
 
     // Initialisation
     document.addEventListener('DOMContentLoaded', async () => {

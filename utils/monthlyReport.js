@@ -71,6 +71,13 @@ function toNumber(value, fallback = 0) {
   return Number.isFinite(num) ? num : fallback;
 }
 
+/** Jours attendus / mois : colonne `users.expected_days_per_month` (inscription). Défaut 20 — pas les jours ouvrés du calendrier (~22). */
+function resolveExpectedDaysPerMonth(raw) {
+  const n = Number(raw);
+  if (Number.isFinite(n) && n > 0) return Math.min(31, Math.round(n));
+  return 20;
+}
+
 function pad2(value) {
   return String(value).padStart(2, '0');
 }
@@ -174,7 +181,10 @@ function sanitizeAgent(agent) {
     commune: agent.commune || null,
     arrondissement: agent.arrondissement || null,
     village: agent.village || null,
-    project_name: agent.project_name || null
+    project_name: agent.project_name || null,
+    expected_days_per_month: agent.expected_days_per_month != null
+      ? resolveExpectedDaysPerMonth(agent.expected_days_per_month)
+      : null
   };
 }
 
@@ -203,7 +213,8 @@ function mapObjectives(goals = []) {
   });
 }
 
-function summarizePresence(checkins, monthContext, missions = []) {
+function summarizePresence(checkins, monthContext, missions = [], options = {}) {
+  const quiet = Boolean(options.quiet);
   const totalCheckins = checkins.length;
   const workedDaysSet = new Set();
   let earliest = null;
@@ -254,17 +265,18 @@ function summarizePresence(checkins, monthContext, missions = []) {
   const missionsByDay = new Map();
 
   (missions || []).forEach((mission, index) => {
-    // Log détaillé pour chaque mission
-    console.log(`🔍 DEBUG Mission ${index + 1}:`, {
-      id: mission.id,
-      agent_id: mission.agent_id,
-      date_start: mission.date_start,
-      date_end: mission.date_end,
-      start_time: mission.start_time,
-      end_time: mission.end_time,
-      duree_mission: mission.duree_mission,
-      status: mission.status
-    });
+    if (!quiet) {
+      console.log(`🔍 DEBUG Mission ${index + 1}:`, {
+        id: mission.id,
+        agent_id: mission.agent_id,
+        date_start: mission.date_start,
+        date_end: mission.date_end,
+        start_time: mission.start_time,
+        end_time: mission.end_time,
+        duree_mission: mission.duree_mission,
+        status: mission.status
+      });
+    }
 
     // Utiliser duree_mission si disponible, sinon calculer depuis les horaires
     let missionHours = 0;
@@ -274,11 +286,13 @@ function summarizePresence(checkins, monthContext, missions = []) {
       missionHours = Number(mission.duree_mission);
       totalFieldTimeMinutesFromMissions += missionHours * 60;
       
-      console.log(`⏱️ Mission ${index + 1} - Durée pré-calculée:`, {
-        duree_mission: mission.duree_mission,
-        missionHours,
-        totalFieldTimeMinutesFromMissions
-      });
+      if (!quiet) {
+        console.log(`⏱️ Mission ${index + 1} - Durée pré-calculée:`, {
+          duree_mission: mission.duree_mission,
+          missionHours,
+          totalFieldTimeMinutesFromMissions
+        });
+      }
     } else {
       // Fallback: calculer manuellement si duree_mission n'est pas disponible
       const startTime = mission.start_time ? new Date(mission.start_time) : (mission.date_start ? new Date(mission.date_start) : null);
@@ -290,13 +304,15 @@ function summarizePresence(checkins, monthContext, missions = []) {
         totalFieldTimeMinutesFromMissions += cappedMinutes;
         missionHours = cappedMinutes / 60;
         
-        console.log(`⏱️ Mission ${index + 1} - Calcul manuel:`, {
-          startTime: startTime.toISOString(),
-          endTime: endTime.toISOString(),
-          diffMinutes,
-          missionHours,
-          totalFieldTimeMinutesFromMissions
-        });
+        if (!quiet) {
+          console.log(`⏱️ Mission ${index + 1} - Calcul manuel:`, {
+            startTime: startTime.toISOString(),
+            endTime: endTime.toISOString(),
+            diffMinutes,
+            missionHours,
+            totalFieldTimeMinutesFromMissions
+          });
+        }
       }
     }
 
@@ -346,19 +362,20 @@ function summarizePresence(checkins, monthContext, missions = []) {
 
   const fieldTimeHours = Math.round((totalFieldTimeMinutes / 60) * 10) / 10;
 
-  // Log de débogage pour le temps terrain
-  console.log('🕐 DEBUG Temps terrain calculé:', {
-    totalFieldTimeMinutesFromCheckins,
-    totalFieldTimeMinutesFromMissions,
-    totalFieldTimeMinutes,
-    fieldTimeHours,
-    missionsCount,
-    checkinsCount: checkins.length,
-    source: totalFieldTimeMinutesFromCheckins > 0 ? 'checkins' : 'missions',
-    message: totalFieldTimeMinutesFromCheckins > 0 
-      ? '✅ Temps calculé depuis les checkins' 
-      : '⚠️ Pas de temps calculable (checkins ou missions vides)'
-  });
+  if (!quiet) {
+    console.log('🕐 DEBUG Temps terrain calculé:', {
+      totalFieldTimeMinutesFromCheckins,
+      totalFieldTimeMinutesFromMissions,
+      totalFieldTimeMinutes,
+      fieldTimeHours,
+      missionsCount,
+      checkinsCount: checkins.length,
+      source: totalFieldTimeMinutesFromCheckins > 0 ? 'checkins' : 'missions',
+      message: totalFieldTimeMinutesFromCheckins > 0 
+        ? '✅ Temps calculé depuis les checkins' 
+        : '⚠️ Pas de temps calculable (checkins ou missions vides)'
+    });
+  }
 
   // Calculer le temps moyen par jour de présence
   const daysWithPresence = workedDaysSet.size || 1;
@@ -866,7 +883,7 @@ async function buildProjectRanking(supabaseClient, targetAgentId, monthContext) 
     // pour supporter les variantes (espaces, majuscules, accents)
     const { data: projectAgents, error: projectAgentsError } = await supabaseClient
       .from('users')
-      .select('id, name, first_name, last_name, project_name, role')
+      .select('id, name, first_name, last_name, project_name, role, expected_days_per_month')
       .not('project_name', 'is', null)
       .limit(1000);
 
@@ -917,7 +934,7 @@ async function buildProjectRanking(supabaseClient, targetAgentId, monthContext) 
           const extraIdList = Array.from(extraIds);
           const { data: extraUsers, error: extraUsersError } = await supabaseClient
             .from('users')
-            .select('id, name, first_name, last_name, project_name, role')
+            .select('id, name, first_name, last_name, project_name, role, expected_days_per_month')
             .in('id', extraIdList);
 
           if (extraUsersError) {
@@ -1091,8 +1108,8 @@ async function buildProjectRanking(supabaseClient, targetAgentId, monthContext) 
 
         const agentName = agent.name || `${agent.first_name || ''} ${agent.last_name || ''}`.trim() || `Agent ${agent.id}`;
 
-        // Calculer le taux de présence (jours travaillés / jours ouvrables du mois)
-        const workingDays = countWorkingDays(monthContext.start, monthContext.end);
+        // Dénominateur = jours attendus profil (inscription), pas les jours ouvrés du calendrier
+        const workingDays = resolveExpectedDaysPerMonth(agent.expected_days_per_month);
         const presenceRate = workingDays > 0 ? (workedDaysSet.size / workingDays) * 100 : 0;
 
         // Calculer le taux d'exécution (TEP) (activités réalisées / activités planifiées)
@@ -1148,7 +1165,7 @@ async function buildProjectRanking(supabaseClient, targetAgentId, monthContext) 
         // IMPORTANT: Ajouter quand même l'agent avec des valeurs à 0
         // Cela garantit que TOUS les agents du projet apparaissent dans le classement
         const agentName = agent.name || `${agent.first_name || ''} ${agent.last_name || ''}`.trim() || `Agent ${agent.id}`;
-        const workingDays = countWorkingDays(monthContext.start, monthContext.end);
+        const workingDays = resolveExpectedDaysPerMonth(agent.expected_days_per_month);
 
         agentStats.push({
           agentId: agent.id,
@@ -1205,9 +1222,10 @@ async function buildProjectRanking(supabaseClient, targetAgentId, monthContext) 
   }
 }
 
-async function fetchMonthlyPermissions(supabaseClient, agentId, monthContext) {
+async function fetchMonthlyPermissions(supabaseClient, agentId, monthContext, options = {}) {
+  const compact = options.compact === true;
   if (!supabaseClient || !Number.isFinite(agentId) || !monthContext) {
-    console.warn('⚠️ fetchMonthlyPermissions - Paramètres invalides:', { agentId, monthContext });
+    if (!compact) console.warn('⚠️ fetchMonthlyPermissions - Paramètres invalides:', { agentId, monthContext });
     return { days: 0, details: [] };
   }
 
@@ -1216,16 +1234,18 @@ async function fetchMonthlyPermissions(supabaseClient, agentId, monthContext) {
     const startIso = start.toISOString().split('T')[0];
     const endIso = end.toISOString().split('T')[0];
 
-    console.log('🔍 Recherche permissions pour:', {
-      agentId,
-      agentIdType: typeof agentId,
-      agentIdNumber: Number(agentId),
-      month: monthContext.value,
-      startDate: startIso,
-      endDate: endIso,
-      start: start.toISOString(),
-      end: end.toISOString()
-    });
+    if (!compact) {
+      console.log('🔍 Recherche permissions pour:', {
+        agentId,
+        agentIdType: typeof agentId,
+        agentIdNumber: Number(agentId),
+        month: monthContext.value,
+        startDate: startIso,
+        endDate: endIso,
+        start: start.toISOString(),
+        end: end.toISOString()
+      });
+    }
 
     // Récupérer les permissions approuvées qui chevauchent le mois
     // Une permission chevauche le mois si: start_date <= mois_fin ET end_date >= mois_début
@@ -1233,33 +1253,18 @@ async function fetchMonthlyPermissions(supabaseClient, agentId, monthContext) {
     // Le statut dans la table est 'approved' (pas 'approuvé')
     let data = [];
     let error = null;
+    /** Rempli seulement si nécessaire pour les fallbacks (évite une requête « toutes les permissions » à chaque agent). */
+    let allAgentPermsResult = null;
 
-    console.log('🔍 Recherche permissions avec critères:', {
-      agentId: Number(agentId),
-      status: 'approved',
-      startDate: startIso,
-      endDate: endIso,
-      condition: `start_date <= ${endIso} AND end_date >= ${startIso}`
-    });
-
-    // D'abord, récupérer TOUTES les permissions de l'agent (sans filtre) pour vérifier
-    const allAgentPermsResult = await supabaseClient
-      .from('permissions')
-      .select('id, start_date, end_date, status, agent_id, reason')
-      .eq('agent_id', Number(agentId));
-
-    console.log('📋 TOUTES les permissions de l\'agent (sans filtre):', {
-      agentId: Number(agentId),
-      count: allAgentPermsResult.data?.length || 0,
-      error: allAgentPermsResult.error?.message || null,
-      permissions: allAgentPermsResult.data?.map(p => ({
-        id: p.id,
-        agent_id: p.agent_id,
-        start: p.start_date,
-        end: p.end_date,
-        status: p.status
-      })) || []
-    });
+    if (!compact) {
+      console.log('🔍 Recherche permissions avec critères:', {
+        agentId: Number(agentId),
+        status: 'approved',
+        startDate: startIso,
+        endDate: endIso,
+        condition: `start_date <= ${endIso} AND end_date >= ${startIso}`
+      });
+    }
 
     // Essayer d'abord avec 'approved' (statut exact dans la table)
     let result = await supabaseClient
@@ -1311,31 +1316,34 @@ async function fetchMonthlyPermissions(supabaseClient, agentId, monthContext) {
 
     // Si toujours rien, récupérer TOUTES les permissions de l'agent (sans filtre de date) pour debug
     if (data.length === 0) {
-      console.log('🔍 Aucune permission approuvée trouvée, récupération de TOUTES les permissions de l\'agent pour debug...');
+      if (!compact) {
+        console.log('🔍 Aucune permission approuvée trouvée, récupération de TOUTES les permissions de l\'agent pour debug...');
+      }
 
-      // D'abord, récupérer toutes les permissions de l'agent (sans filtre de date)
-      const allPermsResult = await supabaseClient
+      allAgentPermsResult = await supabaseClient
         .from('permissions')
         .select('id, start_date, end_date, status, agent_id, reason')
         .eq('agent_id', Number(agentId));
 
-      console.log('📋 TOUTES les permissions de l\'agent (sans filtre de date):', {
-        agentId: Number(agentId),
-        count: allPermsResult.data?.length || 0,
-        error: allPermsResult.error?.message || null,
-        permissions: allPermsResult.data?.map(p => ({
-          id: p.id,
-          agent_id: p.agent_id,
-          start: p.start_date,
-          end: p.end_date,
-          status: p.status,
-          reason: p.reason
-        })) || []
-      });
+      if (!compact) {
+        console.log('📋 TOUTES les permissions de l\'agent (sans filtre de date):', {
+          agentId: Number(agentId),
+          count: allAgentPermsResult.data?.length || 0,
+          error: allAgentPermsResult.error?.message || null,
+          permissions: allAgentPermsResult.data?.map(p => ({
+            id: p.id,
+            agent_id: p.agent_id,
+            start: p.start_date,
+            end: p.end_date,
+            status: p.status,
+            reason: p.reason
+          })) || []
+        });
+      }
 
       // Ensuite, vérifier celles qui chevauchent le mois
-      if (!allPermsResult.error && allPermsResult.data) {
-        const overlappingPerms = allPermsResult.data.filter(p => {
+      if (!allAgentPermsResult.error && allAgentPermsResult.data) {
+        const overlappingPerms = allAgentPermsResult.data.filter(p => {
           const pStart = new Date(p.start_date);
           const pEnd = new Date(p.end_date);
           return pStart <= end && pEnd >= start;
@@ -1364,8 +1372,8 @@ async function fetchMonthlyPermissions(supabaseClient, agentId, monthContext) {
       }
     }
 
-    // Si toujours rien trouvé, utiliser toutes les permissions de l'agent trouvées au début
-    if (data.length === 0 && allAgentPermsResult.data && allAgentPermsResult.data.length > 0) {
+    // Si toujours rien trouvé, utiliser toutes les permissions de l'agent (requête large déjà faite au besoin)
+    if (data.length === 0 && allAgentPermsResult?.data?.length > 0) {
       console.warn('⚠️ Aucune permission trouvée avec les filtres Supabase, vérification manuelle des chevauchements...');
       const manualOverlap = allAgentPermsResult.data.filter(p => {
         // Vérifier le statut
@@ -2057,6 +2065,237 @@ async function maybeGenerateAiSummary({ geminiApiKey, geminiModel, payload }) {
   };
 }
 
+function buildPresenceSummaryFromViewRows(summaryRows, agent) {
+  if (!summaryRows || summaryRows.length === 0) return null;
+  const daysMap = new Map();
+  for (const row of summaryRows) {
+    const dayKey = String(row.date || row.ts || '').split('T')[0];
+    if (!dayKey) continue;
+    if (!daysMap.has(dayKey)) {
+      daysMap.set(dayKey, {
+        date: dayKey,
+        isWorkingDay: row.is_working_day ?? true,
+        isHoliday: row.is_holiday ?? false,
+        planned: row.planned || 0,
+        present: row.present || 0,
+        permission: row.permission || 0
+      });
+    } else {
+      const existing = daysMap.get(dayKey);
+      existing.planned += row.planned || 0;
+      existing.present += row.present || 0;
+      existing.permission += row.permission || 0;
+      existing.isWorkingDay = existing.isWorkingDay || (row.is_working_day ?? false);
+      existing.isHoliday = existing.isHoliday || (row.is_holiday ?? false);
+    }
+  }
+
+  const expectedDays = resolveExpectedDaysPerMonth(agent?.expected_days_per_month);
+  let plannedDays = 0;
+  let presentDays = 0;
+  let permissionDays = 0;
+
+  for (const [, day] of daysMap) {
+    if (day.planned > 0) plannedDays += 1;
+    if (day.present > 0) presentDays += 1;
+    if (day.permission > 0) permissionDays += 1;
+  }
+
+  const presenceRate = expectedDays > 0
+    ? Math.round((presentDays / expectedDays) * 100)
+    : 0;
+
+  return {
+    expectedDays,
+    plannedDays,
+    presentDays,
+    presenceRate,
+    permissionDays
+  };
+}
+
+function mergeCheckinsWithValidations(checkinsData, validationsData) {
+  if (!validationsData || validationsData.length === 0) return;
+  const checkinsMap = new Map();
+  checkinsData.forEach(checkin => {
+    const dateKey = new Date(checkin.created_at || checkin.timestamp || checkin.checkin_time).toISOString();
+    checkinsMap.set(dateKey, checkin);
+  });
+
+  validationsData.forEach(validation => {
+    const validationDate = new Date(validation.checkin_timestamp).toISOString();
+    const existingCheckin = checkinsMap.get(validationDate);
+
+    if (existingCheckin) {
+      if (!existingCheckin.photo_url && validation.photo_url) {
+        existingCheckin.photo_url = validation.photo_url;
+      }
+      if (!existingCheckin.lat && validation.checkin_lat) {
+        existingCheckin.lat = validation.checkin_lat;
+      }
+      if (!existingCheckin.lon && validation.checkin_lng) {
+        existingCheckin.lon = validation.checkin_lng;
+      }
+      if (!existingCheckin.location_name && validation.checkin_location_name) {
+        existingCheckin.location_name = validation.checkin_location_name;
+      }
+    } else {
+      checkinsData.push({
+        id: validation.id,
+        user_id: validation.user_id,
+        created_at: validation.checkin_timestamp,
+        timestamp: validation.checkin_timestamp,
+        checkin_time: validation.checkin_timestamp,
+        lat: validation.checkin_lat,
+        lon: validation.checkin_lng,
+        location_name: validation.checkin_location_name,
+        photo_url: validation.photo_url,
+        note: validation.validation_notes,
+        mission_id: null
+      });
+    }
+  });
+
+  checkinsData.sort(
+    (a, b) =>
+      new Date(a.created_at || a.timestamp || a.checkin_time) -
+      new Date(b.created_at || b.timestamp || b.checkin_time)
+  );
+}
+
+async function loadPlanificationsForMonth(supabaseClient, targetAgentId, monthContext, projectName) {
+  let planificationsData = [];
+  let planificationsError = null;
+  const startDate = monthContext.startIso.split('T')[0];
+  const endDate = monthContext.endIso.split('T')[0];
+
+  try {
+    if (!Number.isFinite(targetAgentId)) {
+      console.warn('targetAgentId invalide pour les planifications:', targetAgentId);
+      return { planificationsData, planificationsError };
+    }
+    try {
+      let query = supabaseClient
+        .from('planifications')
+        .select('*')
+        .eq('user_id', targetAgentId)
+        .gte('date', startDate)
+        .lte('date', endDate)
+        .order('date', { ascending: true })
+        .limit(1000);
+
+      const resultByUserId = await query;
+
+      console.log(`📋 Planifications trouvées pour agent ${targetAgentId} (user_id):`, {
+        count: resultByUserId.data?.length || 0,
+        period: `${startDate} à ${endDate}`,
+        projectFilter: projectName || 'AUCUN',
+        error: resultByUserId.error?.message || null
+      });
+
+      if (!resultByUserId.error && resultByUserId.data && resultByUserId.data.length > 0) {
+        planificationsData = resultByUserId.data;
+      } else {
+        let queryByAgentId = supabaseClient
+          .from('planifications')
+          .select('*')
+          .eq('agent_id', targetAgentId)
+          .gte('date', startDate)
+          .lte('date', endDate)
+          .order('date', { ascending: true })
+          .limit(1000);
+
+        const resultByAgentId = await queryByAgentId;
+
+        console.log(`📋 Planifications trouvées pour agent ${targetAgentId} (agent_id):`, {
+          count: resultByAgentId.data?.length || 0,
+          period: `${startDate} à ${endDate}`,
+          projectFilter: projectName || 'AUCUN',
+          error: resultByAgentId.error?.message || null
+        });
+
+        if (!resultByAgentId.error && resultByAgentId.data) {
+          const combined = [
+            ...(resultByUserId.data || []),
+            ...(resultByAgentId.data || [])
+          ];
+
+          const uniqueMap = new Map();
+          combined.forEach(item => {
+            if (item && item.id) {
+              uniqueMap.set(item.id, item);
+            }
+          });
+
+          let merged = Array.from(uniqueMap.values())
+            .sort((a, b) => {
+              const dateA = new Date(a.date || 0);
+              const dateB = new Date(b.date || 0);
+              return dateA - dateB;
+            });
+          if (projectName) {
+            const norm = v => String(v || '').trim().toLowerCase();
+            const projNorm = norm(projectName);
+            merged = merged.filter(p => norm(p.project_name) === projNorm);
+            console.log(`📋 Filtre projet (JS) appliqué: "${projectName}" => ${merged.length} items`);
+          }
+          planificationsData = merged;
+        } else if (resultByUserId.error) {
+          if (!resultByAgentId.error && resultByAgentId.data) {
+            planificationsData = resultByAgentId.data;
+          } else {
+            console.warn('Erreur récupération planifications par user_id:', resultByUserId.error);
+            planificationsData = [];
+          }
+        } else {
+          let onlyUser = resultByUserId.data || [];
+          if (projectName) {
+            const norm = v => String(v || '').trim().toLowerCase();
+            const projNorm = norm(projectName);
+            onlyUser = onlyUser.filter(p => norm(p.project_name) === projNorm);
+            console.log(`📋 Filtre projet (JS,user) appliqué: "${projectName}" => ${onlyUser.length} items`);
+          }
+          planificationsData = onlyUser;
+        }
+      }
+    } catch (error) {
+      console.error('Erreur lors de la récupération des planifications:', {
+        message: error.message,
+        code: error.code,
+        details: error.details,
+        targetAgentId,
+        startDate,
+        endDate
+      });
+      planificationsError = error;
+      planificationsData = [];
+    }
+
+    if (planificationsError) {
+      console.warn('Impossible de charger les planifications:', {
+        message: planificationsError.message,
+        code: planificationsError.code,
+        details: planificationsError.details,
+        hint: planificationsError.hint,
+        targetAgentId,
+        startDate,
+        endDate
+      });
+    }
+  } catch (error) {
+    console.error('Erreur lors de la récupération des planifications:', {
+      message: error.message,
+      stack: error.stack,
+      targetAgentId,
+      monthContext: monthContext.value
+    });
+    planificationsError = error;
+    planificationsData = [];
+  }
+
+  return { planificationsData, planificationsError };
+}
+
 async function buildAgentMonthlyReport({
   supabaseClient,
   agentId,
@@ -2065,9 +2304,14 @@ async function buildAgentMonthlyReport({
   includeAiSummary = true,
   geminiApiKey,
   geminiModel,
-  requester
+  requester,
+  /** 'synthesis' : rapport allégé pour la synthèse globale (mêmes métriques tableau, sans classement projet / bench / photos lourdes). */
+  mode = 'full'
 }) {
-  console.log(`🚀 DEBUG: buildAgentMonthlyReport started for Agent ${agentId} (Month: ${monthValue})`);
+  const isSynthesis = mode === 'synthesis';
+  if (!isSynthesis) {
+    console.log(`🚀 DEBUG: buildAgentMonthlyReport started for Agent ${agentId} (Month: ${monthValue})`);
+  }
   try {
     if (!supabaseClient) {
       throw createHttpError(500, 'Supabase non configuré');
@@ -2099,7 +2343,7 @@ async function buildAgentMonthlyReport({
     try {
       const agentResult = await supabaseClient
         .from('users')
-        .select('id, email, name, first_name, last_name, role, phone, departement, commune, arrondissement, village, project_name')
+        .select('id, email, name, first_name, last_name, role, phone, departement, commune, arrondissement, village, project_name, expected_days_per_month')
         .eq('id', targetAgentId)
         .single();
 
@@ -2126,151 +2370,133 @@ async function buildAgentMonthlyReport({
       };
     }
 
-    //Logs pour le débogage du filtre projet
-    console.log('🔍 Filtre projet:', {
-      requestedProject: projectName,
-      agentProject: agent.project_name,
-      willFilterByProject: !!projectName
-    });
+    if (!isSynthesis) {
+      console.log('🔍 Filtre projet:', {
+        requestedProject: projectName,
+        agentProject: agent.project_name,
+        willFilterByProject: !!projectName
+      });
+    }
 
     if (agentError || !agent) {
       throw createHttpError(404, 'Agent introuvable');
     }
 
-    const { data: goalsData = [], error: goalsError } = await supabaseClient
-      .from('personal_goals')
-      .select('id, title, description, status, category, target_value, progress_value, target_date, type')
-      .eq('user_id', targetAgentId)
-      .order('created_at', { ascending: false })
-      .limit(10);
-    if (goalsError) {
-      console.warn('Impossible de charger les objectifs:', goalsError.message);
+    let goalsData = [];
+    if (!isSynthesis) {
+      const goalsResult = await supabaseClient
+        .from('personal_goals')
+        .select('id, title, description, status, category, target_value, progress_value, target_date, type')
+        .eq('user_id', targetAgentId)
+        .order('created_at', { ascending: false })
+        .limit(10);
+      goalsData = goalsResult.data || [];
+      if (goalsResult.error) {
+        console.warn('Impossible de charger les objectifs:', goalsResult.error.message);
+      }
     }
 
-    // Récupérer les checkins : essayer d'abord avec user_id, puis via missions si nécessaire
+    // Données du mois en parallèle (checkins, validations, planifications, vue présence, permissions, missions)
     let checkinsData = [];
     let checkinsError = null;
+    let presenceValidationsData = [];
+    let planificationsData = [];
+    let planificationsError = null;
+    let presenceSummary = null;
+    let missionsData = [];
 
-    try {
-      // Vérifier que targetAgentId est valide
-      if (!Number.isFinite(targetAgentId)) {
-        throw new Error(`agentId invalide: ${targetAgentId}`);
-      }
+    if (!Number.isFinite(targetAgentId)) {
+      throw createHttpError(400, 'agentId invalide');
+    }
 
-      // Essayer d'abord avec user_id direct depuis checkins (source brute)
-      // Utiliser checkins comme source de vérité pour la présence (comme dans buildProjectRanking)
-      const { data: checkinsRaw, error: errorCheckins } = await supabaseClient
+    const missionStartDate = monthContext.startIso.split('T')[0];
+    const missionEndDate = monthContext.endIso.split('T')[0];
+    const [yearStr, monthStr] = String(monthContext.value || '').split('-');
+    const yearNum = parseInt(yearStr, 10);
+    const monthNum = parseInt(monthStr, 10);
+    const presenceRangeStart = new Date(Date.UTC(yearNum, monthNum - 1, 1, 0, 0, 0, 0));
+    const presenceRangeEnd = new Date(Date.UTC(yearNum, monthNum, 0, 23, 59, 59, 999));
+    const presenceStartStr = presenceRangeStart.toISOString();
+    const presenceEndStr = presenceRangeEnd.toISOString();
+
+    const [
+      checkinsRes,
+      validationsRes,
+      planRes,
+      presenceViewRes,
+      permissionsDataLoaded,
+      missionsRes
+    ] = await Promise.all([
+      supabaseClient
         .from('checkins')
         .select('id, user_id, start_time, end_time, created_at, photo_url, lat, lon, address, notes')
         .eq('user_id', targetAgentId)
         .gte('created_at', monthContext.startIso)
         .lte('created_at', monthContext.endIso)
         .order('created_at', { ascending: true })
-        .limit(500);
-
-      // FORCE LOGGING
-      console.log(`🔍 DEBUG: Checkins query result:`, {
-        count: checkinsRaw ? checkinsRaw.length : 'null',
-        error: errorCheckins ? errorCheckins.message : 'none',
-        targetAgentId,
-        start: monthContext.startIso,
-        end: monthContext.endIso
-      });
-
-      if (!errorCheckins && checkinsRaw) {
-        checkinsData = checkinsRaw;
-        console.log(`🔍 DEBUG: checkins fetched for agent ${targetAgentId}: ${checkinsData.length} items.`);
-        if (checkinsData.length > 0) {
-          console.log(`🔍 DEBUG: First checkin: ${JSON.stringify(checkinsData[0])}`);
-          console.log(`🔍 DEBUG: Last checkin: ${JSON.stringify(checkinsData[checkinsData.length - 1])}`);
-        }
-      } else {
-        checkinsError = errorCheckins;
-        console.warn('Erreur récupération checkins:', {
-          error: errorCheckins?.message,
-          code: errorCheckins?.code,
-          targetAgentId
-        });
-      }
-    } catch (error) {
-      console.error('Erreur lors de la récupération des checkins:', {
-        message: error.message,
-        stack: error.stack,
-        targetAgentId,
-        monthContext: monthContext.value
-      });
-      checkinsError = error;
-      checkinsData = [];
-    }
-
-    // Récupérer les données depuis presence_validations pour compléter les informations manquantes
-    let presenceValidationsData = [];
-    try {
-      const { data: validationsData, error: validationsError } = await supabaseClient
+        .limit(500),
+      supabaseClient
         .from('presence_validations')
         .select('id, user_id, checkin_timestamp, checkin_lat, checkin_lng, checkin_location_name, photo_url, reference_lat, reference_lng, distance_from_reference_m, validation_status, validation_notes')
         .eq('user_id', targetAgentId)
         .gte('checkin_timestamp', monthContext.startIso)
         .lte('checkin_timestamp', monthContext.endIso)
         .order('checkin_timestamp', { ascending: true })
-        .limit(500);
+        .limit(500),
+      loadPlanificationsForMonth(supabaseClient, targetAgentId, monthContext, projectName),
+      supabaseClient
+        .from('report_presence_view')
+        .select('*')
+        .eq('user_id', targetAgentId)
+        .gte('ts', presenceStartStr)
+        .lte('ts', presenceEndStr)
+        .order('ts', { ascending: true }),
+      fetchMonthlyPermissions(supabaseClient, targetAgentId, monthContext, { compact: isSynthesis }),
+      supabaseClient
+        .from('missions')
+        .select('id, date_start, date_end, start_time, end_time, status, agent_id, duree_mission')
+        .eq('agent_id', targetAgentId)
+        .gte('date_start', missionStartDate)
+        .lte('date_start', missionEndDate)
+        .order('date_start', { ascending: true })
+        .limit(500)
+    ]);
 
-      if (!validationsError && validationsData) {
-        presenceValidationsData = validationsData;
-
-        // Compléter les checkins avec les photos depuis presence_validations
-        const checkinsMap = new Map();
-        checkinsData.forEach(checkin => {
-          const dateKey = new Date(checkin.created_at || checkin.timestamp || checkin.checkin_time).toISOString();
-          checkinsMap.set(dateKey, checkin);
-        });
-
-        // Ajouter les photos et données manquantes depuis presence_validations
-        presenceValidationsData.forEach(validation => {
-          const validationDate = new Date(validation.checkin_timestamp).toISOString();
-          const existingCheckin = checkinsMap.get(validationDate);
-
-          if (existingCheckin) {
-            // Compléter les données manquantes
-            if (!existingCheckin.photo_url && validation.photo_url) {
-              existingCheckin.photo_url = validation.photo_url;
-            }
-            if (!existingCheckin.lat && validation.checkin_lat) {
-              existingCheckin.lat = validation.checkin_lat;
-            }
-            if (!existingCheckin.lon && validation.checkin_lng) {
-              existingCheckin.lon = validation.checkin_lng;
-            }
-            if (!existingCheckin.location_name && validation.checkin_location_name) {
-              existingCheckin.location_name = validation.checkin_location_name;
-            }
-          } else {
-            // Ajouter comme nouveau checkin si non présent
-            const newCheckin = {
-              id: validation.id,
-              user_id: validation.user_id,
-              created_at: validation.checkin_timestamp,
-              timestamp: validation.checkin_timestamp,
-              checkin_time: validation.checkin_timestamp,
-              lat: validation.checkin_lat,
-              lon: validation.checkin_lng,
-              location_name: validation.checkin_location_name,
-              photo_url: validation.photo_url,
-              note: validation.validation_notes,
-              mission_id: null
-            };
-            checkinsData.push(newCheckin);
-          }
-        });
-
-        // Trier par date
-        checkinsData.sort((a, b) => new Date(a.created_at || a.timestamp || a.checkin_time) - new Date(b.created_at || b.timestamp || b.checkin_time));
-      }
-    } catch (error) {
-      console.warn('Erreur lors de la récupération des presence_validations:', error.message);
+    if (!isSynthesis) {
+      console.log(`🔍 DEBUG: Checkins query result:`, {
+        count: checkinsRes.data ? checkinsRes.data.length : null,
+        error: checkinsRes.error ? checkinsRes.error.message : 'none',
+        targetAgentId,
+        start: monthContext.startIso,
+        end: monthContext.endIso
+      });
     }
 
-    // Si toujours une erreur, la gérer mais ne pas bloquer si on a des données
+    checkinsError = checkinsRes.error || null;
+    if (!checkinsError && checkinsRes.data) {
+      checkinsData = checkinsRes.data;
+      if (!isSynthesis) {
+        console.log(`🔍 DEBUG: checkins fetched for agent ${targetAgentId}: ${checkinsData.length} items.`);
+        if (checkinsData.length > 0) {
+          console.log(`🔍 DEBUG: First checkin: ${JSON.stringify(checkinsData[0])}`);
+          console.log(`🔍 DEBUG: Last checkin: ${JSON.stringify(checkinsData[checkinsData.length - 1])}`);
+        }
+      }
+    } else if (checkinsError) {
+      console.warn('Erreur récupération checkins:', {
+        error: checkinsRes.error?.message,
+        code: checkinsRes.error?.code,
+        targetAgentId
+      });
+    }
+
+    if (!validationsRes.error && validationsRes.data) {
+      presenceValidationsData = validationsRes.data;
+      mergeCheckinsWithValidations(checkinsData, validationsRes.data);
+    } else if (validationsRes.error) {
+      console.warn('Erreur récupération presence_validations:', validationsRes.error.message);
+    }
+
     if (checkinsError && checkinsData.length === 0) {
       console.warn('Aucun checkin récupéré, utilisation d\'un tableau vide:', {
         error: checkinsError.message || checkinsError,
@@ -2279,272 +2505,51 @@ async function buildAgentMonthlyReport({
       checkinsData = [];
     }
 
-    // Récupérer les planifications avec gestion d'erreur améliorée
-    let planificationsData = [];
-    let planificationsError = null;
-    try {
-      const startDate = monthContext.startIso.split('T')[0];
-      const endDate = monthContext.endIso.split('T')[0];
+    planificationsData = planRes.planificationsData;
+    planificationsError = planRes.planificationsError;
 
-      if (!Number.isFinite(targetAgentId)) {
-        console.warn('targetAgentId invalide pour les planifications:', targetAgentId);
-        planificationsData = [];
-      } else {
-        // Essayer deux approches : d'abord avec or(), puis avec deux requêtes séparées si ça échoue
-        // Utiliser select('*') pour éviter les erreurs si certaines colonnes n'existent pas
-        try {
-          // Essayer d'abord avec une requête simple par user_id uniquement (plus fiable)
-          // Augmenter la limite pour afficher TOUTES les activités du mois
-          let query = supabaseClient
-            .from('planifications')
-            .select('*')
-            .eq('user_id', targetAgentId)
-            .gte('date', startDate)
-            .lte('date', endDate)
-            .order('date', { ascending: true })
-            .limit(1000);
-
-          // IMPORTANT: ne pas filtrer en SQL (casse/espaces). On filtrera en JS après récupération
-
-          const resultByUserId = await query;
-
-          console.log(`📋 Planifications trouvées pour agent ${targetAgentId} (user_id):`, {
-            count: resultByUserId.data?.length || 0,
-            period: `${startDate} à ${endDate}`,
-            projectFilter: projectName || 'AUCUN',
-            error: resultByUserId.error?.message || null
-          });
-
-          // Si pas d'erreur et qu'on a des données, les utiliser
-          if (!resultByUserId.error && resultByUserId.data && resultByUserId.data.length > 0) {
-            planificationsData = resultByUserId.data;
-          } else {
-            // Essayer aussi avec agent_id si user_id ne donne rien
-            let queryByAgentId = supabaseClient
-              .from('planifications')
-              .select('*')
-              .eq('agent_id', targetAgentId)
-              .gte('date', startDate)
-              .lte('date', endDate)
-              .order('date', { ascending: true })
-              .limit(1000);
-
-            // idem: pas de filtre SQL sur projet ici
-
-            const resultByAgentId = await queryByAgentId;
-
-            console.log(`📋 Planifications trouvées pour agent ${targetAgentId} (agent_id):`, {
-              count: resultByAgentId.data?.length || 0,
-              period: `${startDate} à ${endDate}`,
-              projectFilter: projectName || 'AUCUN',
-              error: resultByAgentId.error?.message || null
-            });
-
-            if (!resultByAgentId.error && resultByAgentId.data) {
-              // Combiner les résultats et supprimer les doublons
-              // Combiner et filtrer côté JS
-              const combined = [
-                ...(resultByUserId.data || []),
-                ...(resultByAgentId.data || [])
-              ];
-
-              const uniqueMap = new Map();
-              combined.forEach(item => {
-                if (item && item.id) {
-                  uniqueMap.set(item.id, item);
-                }
-              });
-
-              let merged = Array.from(uniqueMap.values())
-                .sort((a, b) => {
-                  const dateA = new Date(a.date || 0);
-                  const dateB = new Date(b.date || 0);
-                  return dateA - dateB;
-                });
-              if (projectName) {
-                const norm = v => String(v || '').trim().toLowerCase();
-                const projNorm = norm(projectName);
-                merged = merged.filter(p => norm(p.project_name) === projNorm);
-                console.log(`📋 Filtre projet (JS) appliqué: "${projectName}" => ${merged.length} items`);
-              }
-              planificationsData = merged;
-            } else if (resultByUserId.error) {
-              // Si user_id échoue, essayer quand même avec agent_id
-              if (!resultByAgentId.error && resultByAgentId.data) {
-                planificationsData = resultByAgentId.data;
-              } else {
-                // Si les deux échouent, logger l'erreur mais continuer avec un tableau vide
-                console.warn('Erreur récupération planifications par user_id:', resultByUserId.error);
-                planificationsData = [];
-              }
-            } else {
-              let onlyUser = resultByUserId.data || [];
-              if (projectName) {
-                const norm = v => String(v || '').trim().toLowerCase();
-                const projNorm = norm(projectName);
-                onlyUser = onlyUser.filter(p => norm(p.project_name) === projNorm);
-                console.log(`📋 Filtre projet (JS,user) appliqué: "${projectName}" => ${onlyUser.length} items`);
-              }
-              planificationsData = onlyUser;
-            }
-          }
-        } catch (error) {
-          // En cas d'erreur, logger et continuer avec un tableau vide
-          console.error('Erreur lors de la récupération des planifications:', {
-            message: error.message,
-            code: error.code,
-            details: error.details,
-            targetAgentId,
-            startDate,
-            endDate
-          });
-          planificationsError = error;
-          planificationsData = [];
-        }
-      }
-
-      if (planificationsError) {
-        console.warn('Impossible de charger les planifications:', {
-          message: planificationsError.message,
-          code: planificationsError.code,
-          details: planificationsError.details,
-          hint: planificationsError.hint,
-          targetAgentId,
-          startDate,
-          endDate
-        });
-      }
-    } catch (error) {
-      console.error('Erreur lors de la récupération des planifications:', {
-        message: error.message,
-        stack: error.stack,
-        targetAgentId,
-        monthContext: monthContext.value
-      });
-      planificationsError = error;
-      planificationsData = [];
-    }
-
-    // Récupérer le récapitulatif mensuel de présence depuis la même source que /api/presence-summary
-    let presenceSummary = null;
-    try {
-      console.log('🔍 Récupération du récapitulatif de présence (source report_presence_view)...');
-      const [yearStr, monthStr] = String(monthContext.value || '').split('-');
-      const yearNum = parseInt(yearStr, 10);
-      const monthNum = parseInt(monthStr, 10);
-      const startDate = new Date(Date.UTC(yearNum, monthNum - 1, 1, 0, 0, 0, 0));
-      const endDate = new Date(Date.UTC(yearNum, monthNum, 0, 23, 59, 59, 999));
-      const startDateStr = startDate.toISOString();
-      const endDateStr = endDate.toISOString();
-
-      const { data: summaryRows, error: summaryError } = await supabaseClient
-        .from('report_presence_view')
-        .select('*')
-        .eq('user_id', targetAgentId)
-        .gte('ts', startDateStr)
-        .lte('ts', endDateStr)
-        .order('ts', { ascending: true });
-
-      if (summaryError) {
-        console.warn('Erreur récupération report_presence_view:', summaryError.message);
-      } else if (summaryRows && summaryRows.length > 0) {
-        // Agréger par jour (au cas où plusieurs lignes par jour)
-        const daysMap = new Map();
-        for (const row of summaryRows) {
-          const dayKey = String(row.date || row.ts || '').split('T')[0];
-          if (!dayKey) continue;
-          if (!daysMap.has(dayKey)) {
-            daysMap.set(dayKey, {
-              date: dayKey,
-              isWorkingDay: row.is_working_day ?? true,
-              isHoliday: row.is_holiday ?? false,
-              planned: row.planned || 0,
-              present: row.present || 0,
-              permission: row.permission || 0
-            });
-          } else {
-            const existing = daysMap.get(dayKey);
-            existing.planned += row.planned || 0;
-            existing.present += row.present || 0;
-            existing.permission += row.permission || 0;
-            existing.isWorkingDay = existing.isWorkingDay || (row.is_working_day ?? false);
-            existing.isHoliday = existing.isHoliday || (row.is_holiday ?? false);
-          }
-        }
-
-        // Calculer les totaux
-        let expectedDays = 0;
-        let plannedDays = 0;
-        let presentDays = 0;
-        let permissionDays = 0;
-
-        for (const [_, day] of daysMap) {
-          if (day.isWorkingDay) {
-            expectedDays += 1;
-          }
-          if (day.planned > 0) {
-            plannedDays += 1;
-          }
-          if (day.present > 0) {
-            presentDays += 1;
-          }
-          if (day.permission > 0) {
-            permissionDays += 1;
-          }
-        }
-
-        const presenceRate = expectedDays > 0
-          ? Math.round((presentDays / expectedDays) * 1000) / 10
-          : 0;
-
-        presenceSummary = {
-          expectedDays,
-          plannedDays,
-          presentDays,
-          presenceRate,
-          permissionDays
-        };
-
+    if (presenceViewRes.error) {
+      console.warn('Erreur récupération report_presence_view:', presenceViewRes.error.message);
+    } else if (presenceViewRes.data && presenceViewRes.data.length > 0) {
+      presenceSummary = buildPresenceSummaryFromViewRows(presenceViewRes.data, agent);
+      if (!isSynthesis) {
         console.log('✅ Récapitulatif présence (report_presence_view):', presenceSummary);
       }
-    } catch (error) {
-      console.warn('Erreur inattendue lors de la récupération du récapitulatif de présence:', error.message || error);
-      presenceSummary = null;
     }
 
-    // Récupérer les jours permissionnaires - TOUJOURS récupérer depuis la table permissions
-    // pour avoir les données les plus à jour, même si presenceSummary existe
     let permissionDays = 0;
     let permissionsData = { days: 0, details: [] };
 
-    console.log('🔍 Début récupération permissions:', {
-      agentId: targetAgentId,
-      month: monthContext.value,
-      startIso: monthContext.startIso,
-      endIso: monthContext.endIso
-    });
-
-    try {
-      permissionsData = await fetchMonthlyPermissions(supabaseClient, targetAgentId, monthContext);
-      permissionDays = permissionsData.days || 0;
-
-      console.log('✅ Permissions récupérées:', {
+    if (!isSynthesis) {
+      console.log('🔍 Début récupération permissions:', {
         agentId: targetAgentId,
         month: monthContext.value,
-        days: permissionDays,
-        detailsCount: permissionsData.details?.length || 0,
-        details: permissionsData.details
+        startIso: monthContext.startIso,
+        endIso: monthContext.endIso
       });
+    }
 
-      // Si presenceSummary existe mais que les permissions récupérées sont différentes, utiliser les permissions récupérées
+    try {
+      permissionsData = permissionsDataLoaded || { days: 0, details: [] };
+      permissionDays = permissionsData.days || 0;
+
+      if (!isSynthesis) {
+        console.log('✅ Permissions récupérées:', {
+          agentId: targetAgentId,
+          month: monthContext.value,
+          days: permissionDays,
+          detailsCount: permissionsData.details?.length || 0,
+          details: permissionsData.details
+        });
+      }
+
       if (presenceSummary && presenceSummary.permissionDays !== undefined) {
         const summaryPermissionDays = presenceSummary.permissionDays || 0;
-        if (permissionDays !== summaryPermissionDays) {
+        if (permissionDays !== summaryPermissionDays && !isSynthesis) {
           console.log(`⚠️ Différence détectée entre permissions (summary: ${summaryPermissionDays}, récupérées: ${permissionDays}). Utilisation des permissions récupérées.`);
         }
       }
 
-      // FORCER l'utilisation des permissions récupérées même si elles sont à 0 (pour debug)
       if (permissionDays === 0 && permissionsData.details && permissionsData.details.length > 0) {
         console.warn('⚠️ permissionDays est 0 mais des détails existent, recalcul...');
         permissionDays = permissionsData.details.reduce((sum, d) => sum + (d.days || 0), 0);
@@ -2553,7 +2558,6 @@ async function buildAgentMonthlyReport({
     } catch (error) {
       console.error('❌ Erreur lors de la récupération des jours permissionnaires:', error.message || error);
       console.error('Stack:', error.stack);
-      // Fallback: utiliser presenceSummary si disponible
       if (presenceSummary && presenceSummary.permissionDays !== undefined) {
         permissionDays = presenceSummary.permissionDays || 0;
         console.log(`⚠️ Utilisation des permissions depuis presenceSummary: ${permissionDays} jours`);
@@ -2563,126 +2567,99 @@ async function buildAgentMonthlyReport({
       }
     }
 
-    console.log('📊 Permissions finales avant intégration:', {
-      permissionDays,
-      detailsCount: permissionsData.details?.length || 0,
-      details: permissionsData.details
-    });
-
-    // Fonction de test manuel pour calculer le temps terrain
-    function testFieldTimeCalculation() {
-      console.log('🧪 TEST MANUEL: Calcul temps terrain...');
-      
-      // Test 1: Mission avec start_time/end_time valides
-      const testMission1 = {
-        id: 1,
-        start_time: '2026-03-24T08:00:00Z',
-        end_time: '2026-03-24T16:30:00Z',
-        status: 'completed'
-      };
-      
-      const startTime1 = new Date(testMission1.start_time);
-      const endTime1 = new Date(testMission1.end_time);
-      const diffMinutes1 = (endTime1 - startTime1) / (1000 * 60);
-      const hours1 = diffMinutes1 / 60;
-      
-      console.log('🧪 TEST 1 - Mission complète:', {
-        mission: testMission1,
-        startTime: startTime1.toISOString(),
-        endTime: endTime1.toISOString(),
-        diffMinutes: diffMinutes1,
-        hours: hours1
-      });
-      
-      // Test 2: Mission avec seulement date_start/date_end
-      const testMission2 = {
-        id: 2,
-        date_start: '2026-03-24',
-        date_end: '2026-03-24',
-        start_time: null,
-        end_time: null,
-        status: 'completed'
-      };
-      
-      const startTime2 = testMission2.start_time ? new Date(testMission2.start_time) : (testMission2.date_start ? new Date(testMission2.date_start) : null);
-      const endTime2 = testMission2.end_time ? new Date(testMission2.end_time) : (testMission2.date_end ? new Date(testMission2.date_end) : null);
-      
-      console.log('🧪 TEST 2 - Mission dates seulement:', {
-        mission: testMission2,
-        startTime: startTime2,
-        endTime: endTime2,
-        hasValidTime: startTime2 && endTime2 && endTime2 > startTime2
+    if (!isSynthesis) {
+      console.log('📊 Permissions finales avant intégration:', {
+        permissionDays,
+        detailsCount: permissionsData.details?.length || 0,
+        details: permissionsData.details
       });
     }
-    
-    // Exécuter le test
-    testFieldTimeCalculation();
 
-    // TEST SIMPLE: Vérifier si la table missions existe et a des données
-    try {
-      console.log('🧪 TEST: Vérification table missions...');
-      const { data: testMissions, error: testError } = await supabaseClient
-        .from('missions')
-        .select('count')
-        .limit(1);
-      
-      console.log('🧪 TEST Résultat:', {
-        hasData: testMissions && testMissions.length > 0,
-        error: testError?.message,
-        testMissions
-      });
-    } catch (testErr) {
-      console.warn('🧪 TEST Erreur:', testErr.message);
-    }
-
-    // Récupérer les MISSIONS de l'agent pour calculer le temps terrain
-    // Utiliser la nouvelle colonne duree_mission qui contient déjà la durée calculée
-    let missionsData = [];
-    try {
-      const missionStartDate = monthContext.startIso.split('T')[0];
-      const missionEndDate = monthContext.endIso.split('T')[0];
-      
-      console.log('🔍 Recherche missions pour:', {
-        agentId: targetAgentId,
-        startDate: missionStartDate,
-        endDate: missionEndDate,
-        month: monthContext.value
-      });
-
-      const { data: missions, error: missionsError } = await supabaseClient
-        .from('missions')
-        .select('id, date_start, date_end, start_time, end_time, status, agent_id, duree_mission')
-        .eq('agent_id', targetAgentId)
-        .gte('date_start', missionStartDate)
-        .lte('date_start', missionEndDate)
-        .order('date_start', { ascending: true })
-        .limit(500);
-
-      if (missionsError) {
-        console.warn('Erreur récupération missions:', missionsError.message);
-      } else {
-        missionsData = missions || [];
-        console.log('✅ Missions récupérées:', {
-          agentId: targetAgentId,
-          count: missionsData.length,
-          month: monthContext.value,
-          sampleMission: missionsData[0] ? {
-            id: missionsData[0].id,
-            date_start: missionsData[0].date_start,
-            date_end: missionsData[0].date_end,
-            start_time: missionsData[0].start_time,
-            end_time: missionsData[0].end_time,
-            duree_mission: missionsData[0].duree_mission
-          } : null
+    if (!isSynthesis) {
+      // Fonction de test manuel pour calculer le temps terrain
+      function testFieldTimeCalculation() {
+        console.log('🧪 TEST MANUEL: Calcul temps terrain...');
+        const testMission1 = {
+          id: 1,
+          start_time: '2026-03-24T08:00:00Z',
+          end_time: '2026-03-24T16:30:00Z',
+          status: 'completed'
+        };
+        const startTime1 = new Date(testMission1.start_time);
+        const endTime1 = new Date(testMission1.end_time);
+        const diffMinutes1 = (endTime1 - startTime1) / (1000 * 60);
+        console.log('🧪 TEST 1 - Mission complète:', { diffMinutes: diffMinutes1,
+          hours: diffMinutes1 / 60 });
+        const testMission2 = {
+          id: 2,
+          date_start: '2026-03-24',
+          date_end: '2026-03-24',
+          start_time: null,
+          end_time: null,
+          status: 'completed'
+        };
+        const startTime2 = testMission2.date_start ? new Date(testMission2.date_start) : null;
+        const endTime2 = testMission2.date_end ? new Date(testMission2.date_end) : null;
+        console.log('🧪 TEST 2 - Mission dates seulement:', {
+          mission: testMission2,
+          startTime: startTime2,
+          endTime: endTime2,
+          hasValidTime: startTime2 && endTime2 && endTime2 > startTime2
         });
+      }
+      testFieldTimeCalculation();
+
+      try {
+        console.log('🧪 TEST: Vérification table missions...');
+        const { data: testMissions, error: testError } = await supabaseClient
+          .from('missions')
+          .select('count')
+          .limit(1);
+        console.log('🧪 TEST Résultat:', {
+          hasData: testMissions && testMissions.length > 0,
+          error: testError?.message,
+          testMissions
+        });
+      } catch (testErr) {
+        console.warn('🧪 TEST Erreur:', testErr.message);
+      }
+    }
+
+    try {
+      if (!isSynthesis) {
+        console.log('🔍 Recherche missions pour:', {
+          agentId: targetAgentId,
+          startDate: missionStartDate,
+          endDate: missionEndDate,
+          month: monthContext.value
+        });
+      }
+      if (missionsRes.error) {
+        console.warn('Erreur récupération missions:', missionsRes.error.message);
+      } else {
+        missionsData = missionsRes.data || [];
+        if (!isSynthesis) {
+          console.log('✅ Missions récupérées:', {
+            agentId: targetAgentId,
+            count: missionsData.length,
+            month: monthContext.value,
+            sampleMission: missionsData[0] ? {
+              id: missionsData[0].id,
+              date_start: missionsData[0].date_start,
+              date_end: missionsData[0].date_end,
+              start_time: missionsData[0].start_time,
+              end_time: missionsData[0].end_time,
+              duree_mission: missionsData[0].duree_mission
+            } : null
+          });
+        }
       }
     } catch (error) {
       console.warn('Erreur lors de la récupération des missions:', error.message || error);
       missionsData = [];
     }
 
-    // SI AUCUNE MISSION, essayer avec une requête plus large pour debug
-    if (missionsData.length === 0) {
+    if (!isSynthesis && missionsData.length === 0) {
       console.log('⚠️ Aucune mission trouvée, test avec requête plus large...');
       try {
         const { data: allMissions, error: allError } = await supabaseClient
@@ -2690,7 +2667,6 @@ async function buildAgentMonthlyReport({
           .select('id, agent_id, date_start, start_time, end_time, status')
           .eq('agent_id', targetAgentId)
           .limit(5);
-        
         if (!allError && allMissions) {
           console.log('🔍 Toutes les missions de l\'agent (debug):', allMissions.map(m => ({
             id: m.id,
@@ -2712,7 +2688,10 @@ async function buildAgentMonthlyReport({
     // Source: table 'checkins' (comme indiqué dans la demande)
     let fieldPhoto = null;
     let fieldPhotos = [];
-    try {
+    if (isSynthesis) {
+      fieldPhoto = null;
+      fieldPhotos = [];
+    } else try {
       console.log('📸 Recherche photo de terrain pour agent:', {
         agentId: targetAgentId,
         month: monthContext.value
@@ -2774,13 +2753,15 @@ async function buildAgentMonthlyReport({
       fieldPhotos = [];
     }
 
-    // Récupérer le classement du projet
+    // Classement projet : très coûteux (tous les agents du projet × requêtes). Inutile pour la synthèse globale.
     let projectRanking = [];
-    try {
-      projectRanking = await buildProjectRanking(supabaseClient, targetAgentId, monthContext);
-    } catch (error) {
-      console.warn('Erreur lors de la génération du classement:', error.message || error);
-      projectRanking = [];
+    if (!isSynthesis) {
+      try {
+        projectRanking = await buildProjectRanking(supabaseClient, targetAgentId, monthContext);
+      } catch (error) {
+        console.warn('Erreur lors de la génération du classement:', error.message || error);
+        projectRanking = [];
+      }
     }
 
     // Traiter les données avec gestion d'erreur pour chaque étape
@@ -2802,46 +2783,57 @@ async function buildAgentMonthlyReport({
 
     try {
       if (presenceSummary) {
-        // Utiliser les mêmes agrégats que /reports.html pour les jours attendus/planifiés/préences
-        // presence = summarizePresence(checkinsData || [], monthContext, missionsData || []);
-        // OVERRIDE DISABLED: We want to use the calculated presence from checkins, not the view which might be incorrect
-        // presence.workingDays = presenceSummary.expectedDays ?? presence.workingDays;
-        // presence.workedDays = presenceSummary.presentDays ?? presence.workedDays;
-        // presence.presenceRate = presenceSummary.presenceRate ?? presence.presenceRate;
-        // presence.plannedDays = presenceSummary.plannedDays ?? presence.plannedDays;
-
-        // We still calculate local presence as primary source
-        presence = summarizePresence(checkinsData || [], monthContext, missionsData || []);
+        // Source de vérité: même agrégat que le récapitulatif mensuel (/reports.html).
+        // On conserve le calcul local pour les métriques complémentaires (checkins, temps terrain, etc.)
+        presence = summarizePresence(checkinsData || [], monthContext, missionsData || [], { quiet: isSynthesis });
+        presence.workingDays = Number.isFinite(presenceSummary.expectedDays)
+          ? presenceSummary.expectedDays
+          : presence.workingDays;
+        presence.workedDays = Number.isFinite(presenceSummary.presentDays)
+          ? presenceSummary.presentDays
+          : presence.workedDays;
+        presence.presenceRate = Number.isFinite(presenceSummary.presenceRate)
+          ? presenceSummary.presenceRate
+          : presence.presenceRate;
+        presence.plannedDays = Number.isFinite(presenceSummary.plannedDays)
+          ? presenceSummary.plannedDays
+          : (presence.plannedDays || 0);
       } else {
-        console.log('ℹ️ Aucune présence agrégée (report_presence_view), utilisation du calcul local summarizePresence');
-        presence = summarizePresence(checkinsData || [], monthContext, missionsData || []);
+        if (!isSynthesis) {
+          console.log('ℹ️ Aucune présence agrégée (report_presence_view), utilisation du calcul local summarizePresence');
+        }
+        presence = summarizePresence(checkinsData || [], monthContext, missionsData || [], { quiet: isSynthesis });
       }
       // Ajouter les jours permissionnaires au résumé de présence (quelle que soit la source)
       presence.permissionDays = permissionDays || 0;
       // Ajouter aussi les détails des permissions pour l'affichage dans le rapport
       presence.permissionDetails = permissionsData.details || [];
-      console.log('📊 Résumé de présence calculé (DEBUG):', {
-        source: 'summarizePresence',
-        checkinsDataCount: checkinsData.length,
-        totalCheckins: presence.totalCheckins,
-        workedDays: presence.workedDays,
-        presenceRate: presence.presenceRate,
-        days: Array.from(presence.workedDaysSet || []).join(', '), // Needs debug in summarizePresence to expose set
-        permissionDays: presence.permissionDays,
-        fieldTimeHours: presence.fieldTimeHours,
-        avgFieldTimePerDay: presence.avgFieldTimePerDay,
-        missionsCount: presence.missionsCount
-      });
-
-      // Log de confirmation pour le débogage
-      if (permissionDays > 0) {
-        console.log('✅ Jours permissionnaires intégrés dans le rapport:', {
-          totalDays: permissionDays,
-          detailsCount: permissionsData.details?.length || 0,
-          details: permissionsData.details
+      // Dénominateur affiché = profil utilisateur (pas les ~22 j. ouvrés calendaire). Ne pas recalculer ici le taux
+      // (présence agrégée vs checkins) pour éviter d'écraser les autres métriques du rapport.
+      presence.workingDays = resolveExpectedDaysPerMonth(agent?.expected_days_per_month);
+      if (!isSynthesis) {
+        console.log('📊 Résumé de présence calculé (DEBUG):', {
+          source: presenceSummary ? 'report_presence_view + summarizePresence' : 'summarizePresence',
+          checkinsDataCount: checkinsData.length,
+          totalCheckins: presence.totalCheckins,
+          workedDays: presence.workedDays,
+          presenceRate: presence.presenceRate,
+          days: Array.from(presence.workedDaysSet || []).join(', '),
+          permissionDays: presence.permissionDays,
+          fieldTimeHours: presence.fieldTimeHours,
+          avgFieldTimePerDay: presence.avgFieldTimePerDay,
+          missionsCount: presence.missionsCount
         });
-      } else {
-        console.warn('⚠️ Aucun jour permissionnaire trouvé pour cet agent ce mois-ci');
+
+        if (permissionDays > 0) {
+          console.log('✅ Jours permissionnaires intégrés dans le rapport:', {
+            totalDays: permissionDays,
+            detailsCount: permissionsData.details?.length || 0,
+            details: permissionsData.details
+          });
+        } else {
+          console.warn('⚠️ Aucun jour permissionnaire trouvé pour cet agent ce mois-ci');
+        }
       }
 
       // Harmoniser le classement de projet avec les métriques de présence de l'agent audité
@@ -2856,7 +2848,8 @@ async function buildAgentMonthlyReport({
               ...entry,
               presenceRate: Number.isFinite(presence.presenceRate)
                 ? presence.presenceRate
-                : (entry.presenceRate || 0)
+                : (entry.presenceRate || 0),
+              workingDays: Number.isFinite(presence.workingDays) ? presence.workingDays : entry.workingDays
             };
 
             // Pour le temps terrain, utiliser la valeur de presence si elle est > 0
@@ -2896,14 +2889,19 @@ async function buildAgentMonthlyReport({
       activities = { total: 0, breakdown: [], list: [], plannedDays: 0, totalPlannedHours: 0, validatedPlannedHours: 0, performance: {} };
     }
 
-    try {
-      locations = summarizeLocations(checkinsData || []);
-    } catch (error) {
-      console.warn('Erreur lors du résumé des lieux:', error.message || error);
-      locations = [];
+    if (!isSynthesis) {
+      try {
+        locations = summarizeLocations(checkinsData || []);
+      } catch (error) {
+        console.warn('Erreur lors du résumé des lieux:', error.message || error);
+        locations = [];
+      }
     }
 
     try {
+      if (isSynthesis) {
+        photos = [];
+      } else {
       // PRIORITÉ: Chercher les photos dans presence_validations (où elles sont vraiment stockées)
       console.log('📸 Recherche prioritaire des photos dans presence_validations...');
       const { data: presenceValidations, error: validationsError } = await supabaseClient
@@ -3051,13 +3049,16 @@ async function buildAgentMonthlyReport({
           }
         }
       }
+      }
     } catch (error) {
       console.error('Erreur lors de la recherche des photos:', error);
       // Fallback final
       photos = summarizePhotos(checkinsData || []);
     }
 
-    photos = selectMonthlyPhotos(photos, monthContext, 2);
+    if (!isSynthesis) {
+      photos = selectMonthlyPhotos(photos, monthContext, 2);
+    }
 
     try {
       sanitizedAgent = sanitizeAgent(agent);
@@ -3072,10 +3073,14 @@ async function buildAgentMonthlyReport({
     }
 
     try {
-      suggestions = buildSuggestions({ presence, activities, objectives, photos });
+      suggestions = isSynthesis
+        ? []
+        : buildSuggestions({ presence, activities, objectives, photos });
     } catch (error) {
       console.warn('Erreur lors de la génération des suggestions:', error.message || error);
-      suggestions = ['Poursuivre sur cette dynamique et documenter chaque mission avec le même niveau de rigueur.'];
+      suggestions = isSynthesis
+        ? []
+        : ['Poursuivre sur cette dynamique et documenter chaque mission avec le même niveau de rigueur.'];
     }
 
     // ===== SYSTÈME DE BENCHMARKING INTELLIGENT =====
@@ -3083,7 +3088,7 @@ async function buildAgentMonthlyReport({
     let benchmarkRecommendations = [];
     let actionPlan = null;
 
-    try {
+    if (!isSynthesis) try {
       // Récupérer les données de tous les agents pour le benchmarking
       console.log('📊 Récupération des données pour benchmarking...');
       const { data: allAgentsMonthlyData, error: benchmarkError } = await supabaseClient
@@ -3149,10 +3154,14 @@ async function buildAgentMonthlyReport({
     }
 
     try {
-      fallbackSummary = buildFallbackSummary({ agent: sanitizedAgent, month: monthContext }, presence, activities);
+      fallbackSummary = isSynthesis
+        ? ''
+        : buildFallbackSummary({ agent: sanitizedAgent, month: monthContext }, presence, activities);
     } catch (error) {
       console.warn('Erreur lors de la génération du résumé de secours:', error.message || error);
-      fallbackSummary = `${sanitizedAgent?.name || 'Agent'} — Synthèse ${monthContext.label}.`;
+      fallbackSummary = isSynthesis
+        ? ''
+        : `${sanitizedAgent?.name || 'Agent'} — Synthèse ${monthContext.label}.`;
     }
 
     const aiPayload = {
@@ -3272,8 +3281,185 @@ async function buildAgentMonthlyReport({
   }
 }
 
+/**
+ * Ligne de synthèse globale (alignée sur web/synthese-globale.html).
+ * @param {object} report - Réponse complète de buildAgentMonthlyReport
+ */
+function synthesisRowFromMonthlyReport(report) {
+  if (!report || report.success === false) return null;
+
+  const agent = report.meta?.agent || {};
+  const presence = report.presence || report.meta?.presence || {};
+  const activities = report.activities || report.meta?.activities || {};
+
+  const denomProfile = resolveExpectedDaysPerMonth(agent?.expected_days_per_month);
+
+  let workedDays = 0;
+  let workingDays = denomProfile;
+  let presenceRate = 0;
+  let fieldTimeHours = 0;
+  let missionsCount = 0;
+  let permissionDays = 0;
+
+  const currentAgentId = String(agent.id != null ? agent.id : '');
+  if (report.projectRanking && Array.isArray(report.projectRanking)) {
+    const agentRankingEntry = report.projectRanking.find(
+      (entry) => String(entry.agentId || entry.agent_id || entry.id) === currentAgentId
+    );
+    if (agentRankingEntry) {
+      workedDays = Number(
+        agentRankingEntry.workedDays ||
+          agentRankingEntry.attendanceDays ||
+          agentRankingEntry.presenceDays ||
+          0
+      );
+      workingDays = Number(agentRankingEntry.workingDays || agentRankingEntry.totalWorkingDays || denomProfile);
+      presenceRate = Number(agentRankingEntry.presenceRate || agentRankingEntry.presence_rate || 0);
+      fieldTimeHours = Number(agentRankingEntry.fieldTimeHours || agentRankingEntry.field_time_hours || 0);
+      missionsCount = Number(
+        agentRankingEntry.missionsCount ||
+          agentRankingEntry.missions_count ||
+          agentRankingEntry.completedMissionsCount ||
+          0
+      );
+    }
+  }
+
+  if (workedDays === 0 || presenceRate === 0) {
+    const reportWorkedDays = Number(presence.workedDays || presence.daysWithPresence || presence.attendanceDays || 0);
+    const reportWorkingDays = Number(presence.workingDays || presence.totalWorkingDays || denomProfile);
+    const reportPresenceRate = Number(presence.presenceRate || 0);
+
+    if (reportWorkedDays > workedDays) {
+      workedDays = reportWorkedDays;
+    }
+    if (reportWorkingDays > 0) {
+      workingDays = reportWorkingDays;
+    }
+    if (reportPresenceRate > 0) {
+      presenceRate = reportPresenceRate;
+    }
+
+    if (presenceRate === 0 && workingDays > 0 && workedDays > 0) {
+      presenceRate = Math.round((workedDays / workingDays) * 1000) / 10;
+    }
+  }
+
+  permissionDays = Number(presence.permissionDays || 0);
+
+  if (fieldTimeHours === 0) {
+    fieldTimeHours = Number(presence.fieldTimeHours || presence.fieldTime || 0);
+  }
+  if (missionsCount === 0) {
+    missionsCount = Number(presence.missionsCount || presence.missions_count || 0);
+  }
+
+  // Colonne « jours attendus » : profil (défaut 20). Taux réel = jours présents / jours attendus (peut dépasser 100 %).
+  workingDays = denomProfile;
+  if (denomProfile > 0 && Number.isFinite(workedDays)) {
+    presenceRate = Math.round((workedDays / denomProfile) * 1000) / 10;
+  }
+
+  const tepRate = Number(
+    activities.performance?.executionRate || activities.tep || activities.performance?.tep || 0
+  );
+  const plannedTotal = Number(activities.total || 0);
+  const realizedTotal = Number(activities.performance?.realized || activities.realized || 0);
+  const partiallyRealizedTotal = Number(
+    activities.performance?.partiallyRealized || activities.partiallyRealized || activities.partially_realized || 0
+  );
+  const inProgressTotal = Number(
+    activities.performance?.inProgress || activities.inProgress || activities.in_progress || 0
+  );
+  const notRealizedTotal = Math.max(0, plannedTotal - (realizedTotal + partiallyRealizedTotal + inProgressTotal));
+
+  let avgHoursPerMissionPerDay = 0;
+  if (missionsCount > 0) {
+    avgHoursPerMissionPerDay = fieldTimeHours / missionsCount;
+  }
+
+  const fieldTimeScore = Math.min(100, (fieldTimeHours / 160) * 100);
+  const presenceForComposite = Math.min(100, presenceRate);
+  const compositeScore = Math.min(
+    100,
+    presenceForComposite * 0.7 + tepRate * 0.15 + fieldTimeScore * 0.15
+  );
+
+  return {
+    agentId: agent.id,
+    agentName:
+      agent.name || `${agent.first_name || ''} ${agent.last_name || ''}`.trim() || agent.email,
+    email: agent.email,
+    project: agent.project_name || agent.project,
+    presenceRate,
+    workedDays,
+    totalDays: workingDays,
+    permissionDays,
+    fieldTimeHours,
+    missionsCount,
+    avgHoursPerMissionPerDay,
+    plannedTotal,
+    realizedTotal,
+    partiallyRealizedTotal,
+    inProgressTotal,
+    notRealizedTotal,
+    tepRate,
+    compositeScore,
+    rank: null,
+    error: false
+  };
+}
+
+function synthesisErrorRow(agent) {
+  return {
+    agentId: agent.id,
+    agentName: agent.name || `${agent.first_name || ''} ${agent.last_name || ''}`.trim() || agent.email,
+    email: agent.email,
+    project: agent.project_name || agent.project,
+    presenceRate: 0,
+    workedDays: 0,
+    totalDays: resolveExpectedDaysPerMonth(agent?.expected_days_per_month),
+    permissionDays: 0,
+    fieldTimeHours: 0,
+    missionsCount: 0,
+    avgHoursPerMissionPerDay: 0,
+    plannedTotal: 0,
+    realizedTotal: 0,
+    partiallyRealizedTotal: 0,
+    inProgressTotal: 0,
+    notRealizedTotal: 0,
+    tepRate: 0,
+    compositeScore: 0,
+    rank: null,
+    error: true
+  };
+}
+
+/**
+ * Exécute une fonction async sur chaque élément avec au plus `limit` appels simultanés.
+ */
+async function mapWithConcurrency(items, limit, fn) {
+  const arr = Array.isArray(items) ? items : [];
+  if (arr.length === 0) return [];
+  const results = new Array(arr.length);
+  let next = 0;
+  const cap = Math.max(1, Math.min(Number(limit) || 4, arr.length));
+  async function worker() {
+    while (true) {
+      const i = next++;
+      if (i >= arr.length) return;
+      results[i] = await fn(arr[i], i);
+    }
+  }
+  await Promise.all(Array.from({ length: cap }, () => worker()));
+  return results;
+}
+
 module.exports = {
   buildAgentMonthlyReport,
-  buildProjectRanking
+  buildProjectRanking,
+  synthesisRowFromMonthlyReport,
+  synthesisErrorRow,
+  mapWithConcurrency
 };
 

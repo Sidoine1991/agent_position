@@ -19,7 +19,12 @@ function getAllowedOrigin(req) {
 
 // Initialisation Supabase (directe, sans dépendance backend locale)
 const { createClient } = require('@supabase/supabase-js');
-const { buildAgentMonthlyReport } = require('../utils/monthlyReport');
+const {
+  buildAgentMonthlyReport,
+  synthesisRowFromMonthlyReport,
+  synthesisErrorRow,
+  mapWithConcurrency
+} = require('../utils/monthlyReport');
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -1642,6 +1647,91 @@ module.exports = async (req, res) => {
         }
       });
       return;
+    }
+
+    if (path === '/api/agents/synthesis-summary' && method === 'GET') {
+      return authenticateToken(req, res, async () => {
+        try {
+          const monthValue = req.query.month || req.query.period;
+          const projectKey = (req.query.project || req.query.projectKey || '').toString().trim();
+
+          if (!monthValue || !/^\d{4}-\d{2}$/.test(monthValue)) {
+            return res.status(400).json({ success: false, error: 'Paramètre month requis (format YYYY-MM)' });
+          }
+
+          const normalizeProjectName = (name) => {
+            if (!name) return '';
+            return String(name).replace(/\s+/g, ' ').trim();
+          };
+
+          const role = String(req.user?.role || '').trim().toLowerCase();
+          const privileged = ['admin', 'superadmin', 'superviseur', 'supervisor'].includes(role);
+          const requesterId = Number(req.user?.id);
+
+          let query = supabaseClient
+            .from('users')
+            .select('id, name, first_name, last_name, email, role, project_name, departement, commune, arrondissement, village, status, photo_path, expected_days_per_month')
+            .order('name', { ascending: true });
+
+          if (!privileged && Number.isFinite(requesterId)) {
+            query = query.eq('id', requesterId);
+          }
+
+          const { data: allAgents, error: agentsErr } = await query;
+          if (agentsErr) throw agentsErr;
+
+          let agentsToProcess = Array.isArray(allAgents) ? allAgents : [];
+          if (projectKey) {
+            agentsToProcess = agentsToProcess.filter((agent) => {
+              const rawProject = agent.project_name || agent.project || '';
+              return normalizeProjectName(rawProject) === projectKey;
+            });
+          }
+
+          const synthesisConcurrency = Math.max(
+            1,
+            Math.min(
+              12,
+              Number.parseInt(process.env.SYNTHESIS_CONCURRENCY || '8', 10) || 8
+            )
+          );
+
+          const rows = await mapWithConcurrency(agentsToProcess, synthesisConcurrency, async (agent) => {
+            try {
+              const report = await buildAgentMonthlyReport({
+                supabaseClient,
+                agentId: agent.id,
+                monthValue,
+                projectName: null,
+                includeAiSummary: false,
+                geminiApiKey: process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY,
+                requester: req.user,
+                mode: 'synthesis'
+              });
+              const row = synthesisRowFromMonthlyReport(report);
+              return row || synthesisErrorRow(agent);
+            } catch (e) {
+              console.warn(`synthesis-summary agent ${agent.id}:`, e.message || e);
+              return synthesisErrorRow(agent);
+            }
+          });
+
+          rows.sort((a, b) => b.compositeScore - a.compositeScore);
+          rows.forEach((r, idx) => {
+            r.rank = idx + 1;
+          });
+
+          return res.json({
+            success: true,
+            month: monthValue,
+            projectKey: projectKey || null,
+            rows
+          });
+        } catch (error) {
+          console.error('synthesis-summary:', error);
+          return res.status(500).json({ success: false, error: error.message || 'Erreur serveur' });
+        }
+      });
     }
 
     // Fonction helper pour générer le HTML du rapport (doit être définie avant les endpoints)
@@ -4846,7 +4936,8 @@ if (path.startsWith('/api/agent/achievements') && method === 'GET') {
             error: 'Erreur lors de la suppression du jour de permission',
             details: process.env.NODE_ENV === 'development' ? error.message : undefined
           });
-        });
+        }
+      });
     }
 
     // Fonction utilitaire pour compter les jours ouvrés

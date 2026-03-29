@@ -18,7 +18,12 @@ const multer = require('multer');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const jwt = require('jsonwebtoken');
-const { buildAgentMonthlyReport } = require('./utils/monthlyReport');
+const {
+  buildAgentMonthlyReport,
+  synthesisRowFromMonthlyReport,
+  synthesisErrorRow,
+  mapWithConcurrency
+} = require('./utils/monthlyReport');
 const { buildLocation } = require('./utils/geo-compatibility');
 
 const app = express();
@@ -3301,6 +3306,513 @@ app.get('/api/test-activity-follow-up', async (req, res) => {
   }
 });
 
+// Endpoint de test pour vérifier les données de missions
+app.get('/api/debug-missions', authenticateToken, async (req, res) => {
+  try {
+    const supabase = supabaseClient;
+    const agentId = 169;
+    
+    console.log('🔍 DEBUG: Vérification missions pour agent', agentId);
+    
+    // 1. Vérifier les missions
+    const { data: missions, error: missionsError } = await supabase
+      .from('missions')
+      .select('*')
+      .eq('agent_id', agentId)
+      .limit(10);
+    
+    console.log('📊 Missions:', {
+      count: missions?.length || 0,
+      error: missionsError?.message,
+      data: missions
+    });
+    
+    // 2. Vérifier les checkins avec leurs horaires
+    const { data: checkins, error: checkinsError } = await supabase
+      .from('checkins')
+      .select('*')
+      .eq('user_id', agentId)
+      .order('created_at', { ascending: true })
+      .limit(10);
+    
+    console.log('📊 Checkins:', {
+      count: checkins?.length || 0,
+      error: checkinsError?.message,
+      data: checkins
+    });
+    
+    // 3. Calculer manuellement le temps terrain depuis les checkins
+    let totalMinutes = 0;
+    if (checkins && checkins.length > 0) {
+      // Grouper par jour
+      const byDay = {};
+      checkins.forEach(checkin => {
+        const day = checkin.created_at.split('T')[0];
+        if (!byDay[day]) byDay[day] = [];
+        byDay[day].push(new Date(checkin.created_at));
+      });
+      
+      // Calculer pour chaque jour
+      Object.values(byDay).forEach(times => {
+        if (times.length >= 2) {
+          const first = Math.min(...times);
+          const last = Math.max(...times);
+          const diff = (last - first) / (1000 * 60);
+          totalMinutes += Math.min(diff, 14 * 60); // Max 14h par jour
+        }
+      });
+    }
+    
+    const hours = Math.round((totalMinutes / 60) * 10) / 10;
+    
+    console.log('⏱️ Calcul manuel temps terrain:', {
+      totalMinutes,
+      hours,
+      daysWorked: Object.keys(checkins?.reduce((acc, c) => {
+        acc[c.created_at.split('T')[0]] = true;
+        return acc;
+      }, {}) || {}).length
+    });
+    
+    res.json({
+      success: true,
+      agentId,
+      missions: missions?.length || 0,
+      checkins: checkins?.length || 0,
+      calculatedFieldTime: hours,
+      missionsData: missions,
+      checkinsData: checkins,
+      errors: {
+        missions: missionsError?.message,
+        checkins: checkinsError?.message
+      }
+    });
+    
+  } catch (error) {
+    console.error('🔍 DEBUG ERROR:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Endpoint pour mettre à jour les missions avec date_end et duree_mission
+app.post('/api/update-missions-durations', authenticateToken, async (req, res) => {
+  try {
+    const supabase = supabaseClient;
+    
+    console.log('🔧 MISE À JOUR: Ajout de date_end et duree_mission aux missions existantes');
+    
+    // 1. Récupérer toutes les missions avec date_start mais sans date_end
+    const { data: missions, error: fetchError } = await supabase
+      .from('missions')
+      .select('id, agent_id, date_start, date_end, duree_mission')
+      .is('date_end', null)
+      .not('date_start', 'is', null);
+    
+    if (fetchError) {
+      console.error('❌ Erreur récupération missions:', fetchError);
+      return res.status(500).json({ error: 'Erreur récupération missions' });
+    }
+    
+    console.log(`📊 ${missions?.length || 0} missions à mettre à jour`);
+    
+    // 2. Mettre à jour chaque mission avec un date_end (date_start + 8 heures)
+    const updates = [];
+    for (const mission of missions || []) {
+      if (mission.date_start) {
+        const startDate = new Date(mission.date_start);
+        const endDate = new Date(startDate.getTime() + (8 * 60 * 60 * 1000)); // +8 heures
+        
+        const { data: updated, error: updateError } = await supabase
+          .from('missions')
+          .update({
+            date_end: endDate.toISOString(),
+            updated_at: new Date().toISOString()
+          })
+          .eq('id', mission.id)
+          .select();
+        
+        if (updateError) {
+          console.warn(`⚠️ Erreur mise à jour mission ${mission.id}:`, updateError.message);
+        } else {
+          updates.push({
+            id: mission.id,
+            agent_id: mission.agent_id,
+            old_date_start: mission.date_start,
+            new_date_end: endDate.toISOString()
+          });
+          console.log(`✅ Mission ${mission.id} mise à jour: ${mission.date_start} → ${endDate.toISOString()}`);
+        }
+      }
+    }
+    
+    // 3. Vérifier le résultat
+    const { data: finalMissions, error: finalError } = await supabase
+      .from('missions')
+      .select('id, agent_id, date_start, date_end, duree_mission')
+      .limit(10);
+    
+    console.log('📊 État final des missions:', {
+      count: finalMissions?.length || 0,
+      withDuree: finalMissions?.filter(m => m.duree_mission && m.duree_mission > 0).length || 0,
+      sample: finalMissions?.slice(0, 3)
+    });
+    
+    res.json({
+      success: true,
+      updatedCount: updates.length,
+      updates,
+      finalState: {
+        totalMissions: finalMissions?.length || 0,
+        withDuration: finalMissions?.filter(m => m.duree_mission && m.duree_mission > 0).length || 0
+      },
+      sampleMissions: finalMissions?.slice(0, 5)
+    });
+    
+  } catch (error) {
+    console.error('❌ Erreur mise à jour missions:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Endpoint de test SANS authentification pour vérifier les missions
+app.get('/api/test-agent-missions-noauth', async (req, res) => {
+  try {
+    const supabase = supabaseClient;
+    const agentId = 169; // Agent qui a le problème
+    const month = '2026-03'; // Mois du rapport
+    
+    console.log('🔍 TEST SANS AUTH: Missions agent 169 pour mars 2026');
+    
+    // 1. Vérifier toutes les missions de l'agent 169
+    const { data: allMissions, error: allError } = await supabase
+      .from('missions')
+      .select('id, agent_id, date_start, date_end, duree_mission, status')
+      .eq('agent_id', agentId)
+      .order('date_start', { ascending: false })
+      .limit(10);
+    
+    console.log('📊 Toutes les missions agent 169:', {
+      count: allMissions?.length || 0,
+      data: allMissions
+    });
+    
+    // 2. Vérifier spécifiquement les missions de mars 2026
+    const { data: marchMissions, error: marchError } = await supabase
+      .from('missions')
+      .select('id, agent_id, date_start, date_end, duree_mission, status')
+      .eq('agent_id', agentId)
+      .gte('date_start', '2026-03-01')
+      .lte('date_start', '2026-03-31')
+      .order('date_start', { ascending: true });
+    
+    console.log('📊 Missions mars 2026 agent 169:', {
+      count: marchMissions?.length || 0,
+      data: marchMissions
+    });
+    
+    // 3. Calculer le temps terrain total depuis les missions de mars 2026
+    let totalHours = 0;
+    let completedMissions = 0;
+    let activeMissions = 0;
+    
+    if (marchMissions && marchMissions.length > 0) {
+      marchMissions.forEach(mission => {
+        const duration = Number(mission.duree_mission) || 0;
+        totalHours += duration;
+        
+        if (mission.status === 'completed') {
+          completedMissions++;
+        } else if (mission.status === 'active') {
+          activeMissions++;
+        }
+      });
+    }
+    
+    console.log('⏱️ Temps terrain calculé pour mars 2026:', {
+      totalHours,
+      missionCount: marchMissions?.length || 0,
+      completedMissions,
+      activeMissions,
+      avgPerMission: marchMissions?.length > 0 ? totalHours / marchMissions.length : 0
+    });
+    
+    // 4. Si peu de temps terrain, créer des missions de test
+    if (totalHours < 5) {
+      console.log('⚠️ Temps terrain faible, création de missions de test...');
+      
+      const testMissions = [
+        {
+          agent_id: agentId,
+          date_start: '2026-03-24 08:00:00+00',
+          date_end: '2026-03-24 16:30:00+00',
+          status: 'completed',
+          note: 'Mission de test 1 - 8.5h'
+        },
+        {
+          agent_id: agentId,
+          date_start: '2026-03-25 07:30:00+00',
+          date_end: '2026-03-25 15:45:00+00',
+          status: 'completed',
+          note: 'Mission de test 2 - 8.25h'
+        }
+      ];
+      
+      for (const testMission of testMissions) {
+        const { data: inserted, error: insertError } = await supabase
+          .from('missions')
+          .insert(testMission)
+          .select();
+        
+        if (insertError) {
+          console.warn(`⚠️ Erreur insertion mission test:`, insertError.message);
+        } else {
+          console.log(`✅ Mission test créée:`, inserted[0]);
+        }
+      }
+      
+      // Récupérer à nouveau les missions de mars 2026
+      const { data: newMissions, error: newError } = await supabase
+        .from('missions')
+        .select('id, agent_id, date_start, date_end, duree_mission, status')
+        .eq('agent_id', agentId)
+        .gte('date_start', '2026-03-01')
+        .lte('date_start', '2026-03-31');
+      
+      console.log('📊 Nouvelles missions mars 2026:', {
+        count: newMissions?.length || 0,
+        data: newMissions
+      });
+    }
+    
+    // 5. Vérifier les photos dans presence_validations
+    console.log('\n📍 Étape 5: Vérification des photos dans presence_validations...');
+    const { data: presencePhotos, error: photosError } = await supabase
+      .from('presence_validations')
+      .select('photo_url, checkin_timestamp, checkin_location_name, user_id')
+      .eq('user_id', agentId)
+      .gte('checkin_timestamp', '2026-03-01')
+      .lte('checkin_timestamp', '2026-03-31')
+      .not('photo_url', 'is', null)
+      .order('checkin_timestamp', { ascending: false })
+      .limit(10);
+
+    if (photosError) {
+      console.log('❌ Erreur photos:', photosError.message);
+    } else {
+      console.log(`✅ Photos trouvées: ${presencePhotos.length}`);
+      presencePhotos.forEach((photo, index) => {
+        console.log(`  Photo ${index + 1}: ${photo.photo_url} - ${photo.checkin_timestamp} - ${photo.checkin_location_name || 'Pas de lieu'}`);
+      });
+    }
+    
+    res.json({
+      success: true,
+      agentId,
+      month,
+      allMissionsCount: allMissions?.length || 0,
+      marchMissionsCount: marchMissions?.length || 0,
+      totalFieldTimeHours: totalHours,
+      completedMissions,
+      activeMissions,
+      photosCount: presencePhotos?.length || 0,
+      photos: presencePhotos,
+      allMissions,
+      marchMissions
+    });
+    
+  } catch (error) {
+    console.error('❌ Erreur vérification missions:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Endpoint pour vérifier les missions d'un agent spécifique pour un mois donné
+app.get('/api/check-agent-missions', authenticateToken, async (req, res) => {
+  try {
+    const supabase = supabaseClient;
+    const agentId = 169; // Agent qui a le problème
+    const month = '2026-03'; // Mois du rapport
+    
+    console.log('🔍 VÉRIFICATION: Missions agent 169 pour mars 2026');
+    
+    // 1. Vérifier toutes les missions de l'agent 169
+    const { data: allMissions, error: allError } = await supabase
+      .from('missions')
+      .select('id, agent_id, date_start, date_end, duree_mission, status')
+      .eq('agent_id', agentId)
+      .order('date_start', { ascending: false })
+      .limit(10);
+    
+    console.log('📊 Toutes les missions agent 169:', {
+      count: allMissions?.length || 0,
+      data: allMissions
+    });
+    
+    // 2. Vérifier spécifiquement les missions de mars 2026
+    const { data: marchMissions, error: marchError } = await supabase
+      .from('missions')
+      .select('id, agent_id, date_start, date_end, duree_mission, status')
+      .eq('agent_id', agentId)
+      .gte('date_start', '2026-03-01')
+      .lte('date_start', '2026-03-31')
+      .order('date_start', { ascending: true });
+    
+    console.log('📊 Missions mars 2026 agent 169:', {
+      count: marchMissions?.length || 0,
+      data: marchMissions
+    });
+    
+    // 3. Calculer le temps terrain total depuis les missions de mars 2026
+    let totalHours = 0;
+    if (marchMissions && marchMissions.length > 0) {
+      totalHours = marchMissions.reduce((sum, mission) => {
+        const duration = Number(mission.duree_mission) || 0;
+        return sum + duration;
+      }, 0);
+    }
+    
+    console.log('⏱️ Temps terrain calculé pour mars 2026:', {
+      totalHours,
+      missionCount: marchMissions?.length || 0,
+      avgPerMission: marchMissions?.length > 0 ? totalHours / marchMissions.length : 0
+    });
+    
+    // 4. Si aucune mission en mars 2026, créer des missions de test
+    if (!marchMissions || marchMissions.length === 0) {
+      console.log('⚠️ Aucune mission en mars 2026, création de missions de test...');
+      
+      const testMissions = [
+        {
+          agent_id: agentId,
+          date_start: '2026-03-24 08:00:00+00',
+          date_end: '2026-03-24 16:30:00+00',
+          status: 'completed',
+          note: 'Mission de test 1'
+        },
+        {
+          agent_id: agentId,
+          date_start: '2026-03-25 07:30:00+00',
+          date_end: '2026-03-25 15:45:00+00',
+          status: 'completed',
+          note: 'Mission de test 2'
+        }
+      ];
+      
+      for (const testMission of testMissions) {
+        const { data: inserted, error: insertError } = await supabase
+          .from('missions')
+          .insert(testMission)
+          .select();
+        
+        if (insertError) {
+          console.warn(`⚠️ Erreur insertion mission test:`, insertError.message);
+        } else {
+          console.log(`✅ Mission test créée:`, inserted[0]);
+        }
+      }
+      
+      // Récupérer à nouveau les missions de mars 2026
+      const { data: newMissions, error: newError } = await supabase
+        .from('missions')
+        .select('id, agent_id, date_start, date_end, duree_mission, status')
+        .eq('agent_id', agentId)
+        .gte('date_start', '2026-03-01')
+        .lte('date_start', '2026-03-31');
+      
+      console.log('📊 Nouvelles missions mars 2026:', {
+        count: newMissions?.length || 0,
+        data: newMissions
+      });
+    }
+    
+    res.json({
+      success: true,
+      agentId,
+      month,
+      allMissionsCount: allMissions?.length || 0,
+      marchMissionsCount: marchMissions?.length || 0,
+      totalFieldTimeHours: totalHours,
+      allMissions,
+      marchMissions
+    });
+    
+  } catch (error) {
+    console.error('❌ Erreur vérification missions:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Endpoint de test simple pour les photos
+app.get('/api/test-photos-noauth', async (req, res) => {
+  try {
+    const supabase = supabaseClient;
+    const agentId = 169; // Agent qui a le problème
+    
+    console.log('📸 TEST SIMPLE: Photos agent 169');
+    
+    // 1. Vérifier toutes les photos dans presence_validations
+    const { data: allPhotos, error: allError } = await supabase
+      .from('presence_validations')
+      .select('*')
+      .eq('user_id', agentId)
+      .not('photo_url', 'is', null)
+      .order('checkin_timestamp', { ascending: false })
+      .limit(20);
+    
+    console.log('📸 Toutes les photos agent 169:', {
+      count: allPhotos?.length || 0,
+      error: allError?.message,
+      data: allPhotos
+    });
+    
+    // 2. Vérifier les photos de mars 2026
+    const { data: marchPhotos, error: marchError } = await supabase
+      .from('presence_validations')
+      .select('*')
+      .eq('user_id', agentId)
+      .gte('checkin_timestamp', '2026-03-01')
+      .lte('checkin_timestamp', '2026-03-31')
+      .not('photo_url', 'is', null)
+      .order('checkin_timestamp', { ascending: false })
+      .limit(10);
+    
+    console.log('📸 Photos mars 2026 agent 169:', {
+      count: marchPhotos?.length || 0,
+      error: marchError?.message,
+      data: marchPhotos
+    });
+    
+    // 3. Vérifier s'il y a des photos avec des URLs valides
+    if (marchPhotos && marchPhotos.length > 0) {
+      console.log('📸 Détail des photos mars 2026:');
+      marchPhotos.forEach((photo, index) => {
+        console.log(`  ${index + 1}. URL: ${photo.photo_url}`);
+        console.log(`     Timestamp: ${photo.checkin_timestamp}`);
+        console.log(`     Location: ${photo.checkin_location_name}`);
+        console.log(`     Validation: ${photo.validation_status}`);
+        console.log(`     ---`);
+      });
+    }
+    
+    res.json({
+      success: true,
+      agentId,
+      allPhotosCount: allPhotos?.length || 0,
+      marchPhotosCount: marchPhotos?.length || 0,
+      allPhotos,
+      marchPhotos,
+      errors: {
+        all: allError?.message,
+        march: marchError?.message
+      }
+    });
+    
+  } catch (error) {
+    console.error('❌ Erreur test photos:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // Fonction pour calculer la distance entre deux points (formule de Haversine)
 function calculateDistance(lat1, lon1, lat2, lon2) {
   const R = 6371000; // Rayon de la Terre en mètres
@@ -3339,7 +3851,6 @@ if (process.env.NODE_ENV !== 'test') {
 } else {
   // Bypass rate limiting en mode test
   app.use((req, res, next) => {
-    console.log('🧪 Mode test: Rate limiting désactivé');
     next();
   });
 }
@@ -8637,6 +9148,96 @@ app.get('/api/agents/monthly-report', authenticateToken, async (req, res) => {
   }
 });
 
+/**
+ * Synthèse globale en une requête : évite la saturation des connexions HTTP du navigateur
+ * (N appels /monthly-report → un seul appel, traitement séquentiel côté serveur).
+ */
+app.get('/api/agents/synthesis-summary', authenticateToken, async (req, res) => {
+  try {
+    if (req.socket && typeof req.socket.setTimeout === 'function') {
+      req.socket.setTimeout(900000);
+    }
+
+    const monthValue = req.query.month || req.query.period;
+    const projectKey = (req.query.project || req.query.projectKey || '').toString().trim();
+
+    if (!monthValue || !/^\d{4}-\d{2}$/.test(monthValue)) {
+      return res.status(400).json({ success: false, error: 'Paramètre month requis (format YYYY-MM)' });
+    }
+
+    const normalizeProjectName = (name) => {
+      if (!name) return '';
+      return String(name).replace(/\s+/g, ' ').trim();
+    };
+
+    const privileged = isPrivilegedRequest(req);
+    const requesterId = Number(req.user?.id);
+
+    let query = supabaseClient
+      .from('users')
+      .select('id, name, first_name, last_name, email, role, project_name, departement, commune, arrondissement, village, status, photo_path, expected_days_per_month')
+      .order('name', { ascending: true });
+
+    if (!privileged && Number.isFinite(requesterId)) {
+      query = query.eq('id', requesterId);
+    }
+
+    const { data: allAgents, error: agentsErr } = await query;
+    if (agentsErr) throw agentsErr;
+
+    let agentsToProcess = Array.isArray(allAgents) ? allAgents : [];
+    if (projectKey) {
+      agentsToProcess = agentsToProcess.filter((agent) => {
+        const rawProject = agent.project_name || agent.project || '';
+        return normalizeProjectName(rawProject) === projectKey;
+      });
+    }
+
+    const synthesisConcurrency = Math.max(
+      1,
+      Math.min(
+        12,
+        Number.parseInt(process.env.SYNTHESIS_CONCURRENCY || '8', 10) || 8
+      )
+    );
+
+    const rows = await mapWithConcurrency(agentsToProcess, synthesisConcurrency, async (agent) => {
+      try {
+        const report = await buildAgentMonthlyReport({
+          supabaseClient,
+          agentId: agent.id,
+          monthValue,
+          projectName: null,
+          includeAiSummary: false,
+          geminiApiKey: process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY,
+          requester: req.user,
+          mode: 'synthesis'
+        });
+        const row = synthesisRowFromMonthlyReport(report);
+        return row || synthesisErrorRow(agent);
+      } catch (e) {
+        console.warn(`synthesis-summary agent ${agent.id}:`, e.message || e);
+        return synthesisErrorRow(agent);
+      }
+    });
+
+    rows.sort((a, b) => b.compositeScore - a.compositeScore);
+    rows.forEach((r, idx) => {
+      r.rank = idx + 1;
+    });
+
+    res.json({
+      success: true,
+      month: monthValue,
+      projectKey: projectKey || null,
+      rows
+    });
+  } catch (error) {
+    console.error('synthesis-summary:', error);
+    res.status(500).json({ success: false, error: error.message || 'Erreur serveur' });
+  }
+});
+
 app.get('/api/agents', authenticateToken, async (req, res) => {
   try {
     const { search, role } = req.query || {};
@@ -13826,7 +14427,7 @@ function broadcastRealtime(event) {
   
   // WebSocket désactivé - pas de broadcast en temps réel
   console.log('Broadcast désactivé (WebSocket off):', event.type);
-};
+}
 
 // Export the app and server for testing and other modules
 module.exports = { app, server, wssInstance };

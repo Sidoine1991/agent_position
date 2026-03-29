@@ -2052,16 +2052,40 @@ async function exportPermissionsPDF() {
       return;
     }
 
-    const canvas = await html2canvas(tableWrapper, {
-      scale: 2,
+    const pdfExportScale = 1.35;
+    const pdfJpegQuality = 0.82;
+    const pdfMaxCanvasWidthPx = 2800;
+
+    let canvas = await html2canvas(tableWrapper, {
+      scale: pdfExportScale,
       useCORS: true,
-      allowTaint: true
+      allowTaint: true,
+      logging: false,
+      backgroundColor: '#ffffff'
     });
 
-    const { jsPDF } = window.jspdf;
-    const pdf = new jsPDF('p', 'mm', 'a4');
+    if (canvas.width > pdfMaxCanvasWidthPx) {
+      const tw = pdfMaxCanvasWidthPx;
+      const th = Math.max(1, Math.round(canvas.height * (tw / canvas.width)));
+      const scaled = document.createElement('canvas');
+      scaled.width = tw;
+      scaled.height = th;
+      const sctx = scaled.getContext('2d');
+      sctx.imageSmoothingEnabled = true;
+      sctx.imageSmoothingQuality = 'high';
+      sctx.drawImage(canvas, 0, 0, tw, th);
+      canvas = scaled;
+    }
 
-    const imgData = canvas.toDataURL('image/png');
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({
+      orientation: 'portrait',
+      unit: 'mm',
+      format: 'a4',
+      compress: true
+    });
+
+    const imgData = canvas.toDataURL('image/jpeg', pdfJpegQuality);
     const pageWidth = 210;
     const margin = 10;
     const imgWidth = pageWidth - margin * 2;
@@ -2070,7 +2094,7 @@ async function exportPermissionsPDF() {
     pdf.setFontSize(14);
     pdf.text('Agents permissionnaires - Presence CCR-B', margin, 15);
 
-    pdf.addImage(imgData, 'PNG', margin, 22, imgWidth, imgHeight);
+    pdf.addImage(imgData, 'JPEG', margin, 22, imgWidth, imgHeight);
 
     const fileName = `agents-permissionnaires-${new Date().toISOString().slice(0, 10)}.pdf`;
     pdf.save(fileName);
