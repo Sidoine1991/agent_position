@@ -3429,12 +3429,17 @@ function synthesisRowFromMonthlyReport(report) {
     avgHoursPerMissionPerDay = fieldTimeHours / missionsCount;
   }
 
-  const fieldTimeScore = Math.min(100, (fieldTimeHours / 160) * 100);
-  const presenceForComposite = Math.min(100, presenceRate);
-  const compositeScore = Math.min(
-    100,
-    presenceForComposite * 0.7 + tepRate * 0.15 + fieldTimeScore * 0.15
-  );
+  // Score = 70% Présence + 15% TEP + 15% Terrain
+  // Terrain normalisé comme sur agent-dashboard:
+  // fieldTimeRate = min((fieldTimeHours / (8h * workingDays)) * 100, 100)
+  const maxFieldTime = 8 * workingDays;
+  const fieldTimeScore = maxFieldTime > 0
+    ? Math.min((fieldTimeHours / maxFieldTime) * 100, 100)
+    : 0;
+
+  const compositeScore = Math.round(
+    ((presenceRate * 0.70) + (tepRate * 0.15) + (fieldTimeScore * 0.15)) * 10
+  ) / 10;
 
   return {
     agentId: agent.id,
