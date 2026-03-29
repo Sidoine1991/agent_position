@@ -377,14 +377,17 @@ function summarizePresence(checkins, monthContext, missions = [], options = {}) 
     });
   }
 
-  // Calculer le temps moyen par jour de présence
-  const daysWithPresence = workedDaysSet.size || 1;
-  const avgFieldTimePerDay = Math.round((fieldTimeHours / daysWithPresence) * 10) / 10;
+  // Jours distincts avec check-in ou mission (pas de || 1 : sinon 0 jour réel devenait 1 en synthèse)
+  const daysWithPresence = workedDaysSet.size;
+  const avgFieldTimePerDay =
+    daysWithPresence > 0
+      ? Math.round((fieldTimeHours / daysWithPresence) * 10) / 10
+      : 0;
 
-  const totalWorkingDays = countWorkingDays(monthContext.start, monthContext.end);
+  const expectedDaysDenom = resolveExpectedDaysPerMonth(options.expectedDaysPerMonth);
   const workedDays = workedDaysSet.size;
-  const presenceRate = totalWorkingDays > 0
-    ? Math.round((workedDays / totalWorkingDays) * 1000) / 10
+  const presenceRate = expectedDaysDenom > 0
+    ? Math.round((workedDays / expectedDaysDenom) * 1000) / 10
     : 0;
   const avgCheckinsPerDay = workedDays > 0
     ? Math.round((totalCheckins / workedDays) * 10) / 10
@@ -406,7 +409,7 @@ function summarizePresence(checkins, monthContext, missions = [], options = {}) 
   return {
     totalCheckins,
     workedDays,
-    workingDays: totalWorkingDays,
+    workingDays: expectedDaysDenom,
     presenceRate,
     averageCheckinsPerDay: avgCheckinsPerDay,
     fieldTimeHours,
@@ -1079,9 +1082,11 @@ async function buildProjectRanking(supabaseClient, targetAgentId, monthContext) 
 
         const fieldTimeHours = Math.round((totalFieldTimeMinutes / 60) * 10) / 10;
 
-        // Calculer le temps moyen par jour de présence
-        const daysWithPresence = workedDaysSet.size || 1;
-        const avgFieldTimePerDay = Math.round((fieldTimeHours / daysWithPresence) * 10) / 10;
+        const daysWithPresence = workedDaysSet.size;
+        const avgFieldTimePerDay =
+          daysWithPresence > 0
+            ? Math.round((fieldTimeHours / daysWithPresence) * 10) / 10
+            : 0;
 
         const totalActivities = (planifications || []).length;
         const realizedActivities = (planifications || []).filter(p => {
@@ -2114,6 +2119,35 @@ function buildPresenceSummaryFromViewRows(summaryRows, agent) {
   };
 }
 
+/**
+ * Agrégation multi-utilisateurs depuis report_presence_view (même règle que buildPresenceSummaryFromViewRows :
+ * un jour compte comme présent si la somme des colonnes `present` pour ce jour > 0).
+ * @returns {Map<number, number>} user_id -> nombre de jours présents
+ */
+function countPresentDaysPerUserFromReportView(rows) {
+  const daysByUser = new Map();
+  for (const row of rows || []) {
+    const uid = row.user_id;
+    if (uid == null || uid === '') continue;
+    const uidNum = Number(uid);
+    if (!Number.isFinite(uidNum)) continue;
+    const dayKey = String(row.date || row.ts || '').split('T')[0];
+    if (!dayKey) continue;
+    if (!daysByUser.has(uidNum)) daysByUser.set(uidNum, new Map());
+    const dm = daysByUser.get(uidNum);
+    dm.set(dayKey, (dm.get(dayKey) || 0) + (Number(row.present) || 0));
+  }
+  const result = new Map();
+  for (const [uidNum, dm] of daysByUser) {
+    let presentDayCount = 0;
+    for (const [, sumPresent] of dm) {
+      if (sumPresent > 0) presentDayCount++;
+    }
+    result.set(uidNum, presentDayCount);
+  }
+  return result;
+}
+
 function mergeCheckinsWithValidations(checkinsData, validationsData) {
   if (!validationsData || validationsData.length === 0) return;
   const checkinsMap = new Map();
@@ -2785,7 +2819,10 @@ async function buildAgentMonthlyReport({
       if (presenceSummary) {
         // Source de vérité: même agrégat que le récapitulatif mensuel (/reports.html).
         // On conserve le calcul local pour les métriques complémentaires (checkins, temps terrain, etc.)
-        presence = summarizePresence(checkinsData || [], monthContext, missionsData || [], { quiet: isSynthesis });
+        presence = summarizePresence(checkinsData || [], monthContext, missionsData || [], {
+          quiet: isSynthesis,
+          expectedDaysPerMonth: agent?.expected_days_per_month
+        });
         presence.workingDays = Number.isFinite(presenceSummary.expectedDays)
           ? presenceSummary.expectedDays
           : presence.workingDays;
@@ -2802,15 +2839,23 @@ async function buildAgentMonthlyReport({
         if (!isSynthesis) {
           console.log('ℹ️ Aucune présence agrégée (report_presence_view), utilisation du calcul local summarizePresence');
         }
-        presence = summarizePresence(checkinsData || [], monthContext, missionsData || [], { quiet: isSynthesis });
+        presence = summarizePresence(checkinsData || [], monthContext, missionsData || [], {
+          quiet: isSynthesis,
+          expectedDaysPerMonth: agent?.expected_days_per_month
+        });
       }
       // Ajouter les jours permissionnaires au résumé de présence (quelle que soit la source)
       presence.permissionDays = permissionDays || 0;
       // Ajouter aussi les détails des permissions pour l'affichage dans le rapport
       presence.permissionDetails = permissionsData.details || [];
-      // Dénominateur affiché = profil utilisateur (pas les ~22 j. ouvrés calendaire). Ne pas recalculer ici le taux
-      // (présence agrégée vs checkins) pour éviter d'écraser les autres métriques du rapport.
+      // Dénominateur = profil utilisateur (défaut 20), pas les jours ouvrés calendaire (~22).
       presence.workingDays = resolveExpectedDaysPerMonth(agent?.expected_days_per_month);
+      if (presence.workingDays > 0 && Number.isFinite(Number(presence.workedDays))) {
+        const w = Number(presence.workedDays);
+        if (w >= 0) {
+          presence.presenceRate = Math.round((w / presence.workingDays) * 1000) / 10;
+        }
+      }
       if (!isSynthesis) {
         console.log('📊 Résumé de présence calculé (DEBUG):', {
           source: presenceSummary ? 'report_presence_view + summarizePresence' : 'summarizePresence',
@@ -3326,7 +3371,13 @@ function synthesisRowFromMonthlyReport(report) {
   }
 
   if (workedDays === 0 || presenceRate === 0) {
-    const reportWorkedDays = Number(presence.workedDays || presence.daysWithPresence || presence.attendanceDays || 0);
+    const reportWorkedDays = Number(
+      presence.workedDays != null && presence.workedDays !== ''
+        ? presence.workedDays
+        : presence.attendanceDays != null && presence.attendanceDays !== ''
+          ? presence.attendanceDays
+          : 0
+    );
     const reportWorkingDays = Number(presence.workingDays || presence.totalWorkingDays || denomProfile);
     const reportPresenceRate = Number(presence.presenceRate || 0);
 
@@ -3460,6 +3511,7 @@ module.exports = {
   buildProjectRanking,
   synthesisRowFromMonthlyReport,
   synthesisErrorRow,
-  mapWithConcurrency
+  mapWithConcurrency,
+  countPresentDaysPerUserFromReportView
 };
 

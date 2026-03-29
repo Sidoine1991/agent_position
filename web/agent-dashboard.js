@@ -72,11 +72,18 @@ if (typeof AgentDashboard === 'undefined') {
     }
 
     async setAgent(agent) {
-      if (!agent || !agent.id) {
+      if (!agent || agent.id == null) {
         console.warn('setAgent appelé sans agent valide');
         return;
       }
-      this.currentAgent = { ...this.currentAgent, ...agent, id: Number(agent.id) };
+      const nextId = Number(agent.id);
+      const prevId = this.currentAgent != null ? Number(this.currentAgent.id) : NaN;
+      // Autre agent que le profil initialement chargé : ne pas garder nom / email du compte connecté
+      if (Number.isFinite(prevId) && prevId !== nextId) {
+        this.currentAgent = { ...agent, id: nextId };
+      } else {
+        this.currentAgent = { ...this.currentAgent, ...agent, id: nextId };
+      }
       await this.refreshAllData();
     }
 

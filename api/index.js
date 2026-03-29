@@ -23,7 +23,8 @@ const {
   buildAgentMonthlyReport,
   synthesisRowFromMonthlyReport,
   synthesisErrorRow,
-  mapWithConcurrency
+  mapWithConcurrency,
+  countPresentDaysPerUserFromReportView
 } = require('../utils/monthlyReport');
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -288,7 +289,7 @@ module.exports = async (req, res) => {
     <div class="section">
       <h2>📅 Présence</h2>
       <p class="metric">Taux de présence: <span class="value">${(presence.presenceRate || 0).toFixed(1)}%</span></p>
-      <p>Jours présents: ${presence.workedDays || 0} / ${presence.workingDays || 22}</p>
+      <p>Jours présents: ${presence.workedDays || 0} / ${presence.workingDays || 20}</p>
       <p>Jours permissionnaires: ${presence.permissionDays || 0}</p>
     </div>
     
@@ -5056,6 +5057,34 @@ if (path.startsWith('/api/agent/achievements') && method === 'GET') {
 
           console.log(`📊 ${agents.length} agents trouvés pour le récapitulatif mensuel`);
 
+          const monthNumApi = parseInt(String(month), 10);
+          const yearNumApi = parseInt(String(year), 10);
+          const viewStartIso = new Date(Date.UTC(yearNumApi, monthNumApi - 1, 1, 0, 0, 0, 0)).toISOString();
+          const viewEndIso = new Date(Date.UTC(yearNumApi, monthNumApi, 0, 23, 59, 59, 999)).toISOString();
+          let presentDaysByView = new Map();
+          try {
+            const allViewRows = [];
+            let rangeFrom = 0;
+            const pageSize = 1000;
+            while (true) {
+              const { data: viewPage, error: viewErr } = await supabaseClient
+                .from('report_presence_view')
+                .select('user_id, date, ts, present')
+                .gte('ts', viewStartIso)
+                .lte('ts', viewEndIso)
+                .order('ts', { ascending: true })
+                .range(rangeFrom, rangeFrom + pageSize - 1);
+              if (viewErr) throw viewErr;
+              if (!viewPage || viewPage.length === 0) break;
+              allViewRows.push(...viewPage);
+              if (viewPage.length < pageSize) break;
+              rangeFrom += pageSize;
+            }
+            presentDaysByView = countPresentDaysPerUserFromReportView(allViewRows);
+          } catch (viewAggErr) {
+            console.warn('presence-summary: report_presence_view indisponible:', viewAggErr.message || viewAggErr);
+          }
+
           // Calculer les statistiques pour chaque agent
           const summaryData = [];
 
@@ -5111,8 +5140,13 @@ if (path.startsWith('/api/agent/achievements') && method === 'GET') {
               // Nombre de jours ouvrés dans le mois (lundi-vendredi)
               const workingDays = countWorkingDays(startDate, endDate);
 
-              // Taux de présence
-              const presenceRate = workingDays > 0 ? Math.round((workedDays.size / workingDays) * 100) : 0;
+              const presentDayCount = Math.max(
+                workedDays.size,
+                presentDaysByView.get(Number(agent.id)) || 0
+              );
+
+              // Taux de présence (cohérent avec les jours présents agrégés depuis report_presence_view + checkins)
+              const presenceRate = workingDays > 0 ? Math.round((presentDayCount / workingDays) * 100) : 0;
 
               // Nom complet de l'agent
               const fullName = agent.name || `${agent.first_name || ''} ${agent.last_name || ''}`.trim() || `Agent ${agent.id}`;
@@ -5123,7 +5157,7 @@ if (path.startsWith('/api/agent/achievements') && method === 'GET') {
                 project: agent.project_name || 'Non défini',
                 expected_days: workingDays,
                 planned_days: plannedDays.size,
-                present_days: workedDays.size,
+                present_days: presentDayCount,
                 presence_rate: presenceRate,
                 observation: ''
               });

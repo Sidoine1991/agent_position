@@ -651,7 +651,13 @@
       }
 
       if (workedDays === 0 || presenceRate === 0) {
-        const reportWorkedDays = Number(presence.workedDays || presence.daysWithPresence || presence.attendanceDays || 0);
+        const reportWorkedDays = Number(
+          presence.workedDays != null && presence.workedDays !== ''
+            ? presence.workedDays
+            : presence.attendanceDays != null && presence.attendanceDays !== ''
+              ? presence.attendanceDays
+              : 0
+        );
         const reportWorkingDays = Number(presence.workingDays || presence.totalWorkingDays || denomProfile);
         const reportPresenceRate = Number(presence.presenceRate || 0);
 

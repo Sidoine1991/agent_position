@@ -22,7 +22,8 @@ const {
   buildAgentMonthlyReport,
   synthesisRowFromMonthlyReport,
   synthesisErrorRow,
-  mapWithConcurrency
+  mapWithConcurrency,
+  countPresentDaysPerUserFromReportView
 } = require('./utils/monthlyReport');
 const { buildLocation } = require('./utils/geo-compatibility');
 
@@ -498,37 +499,8 @@ app.get('/api/reports/validations', authenticateToken, async (req, res) => {
     }
 
     try {
-      // Construire la requête de base - MODIFICATION: utiliser checkins au lieu de checkin_validations
-      let query = supabaseClient
-        .from('checkins')
-        .select(`
-          id,
-          user_id,
-          lat,
-          lon,
-          device_info,
-          start_time,
-          end_time,
-          note,
-          photo_url,
-          users!inner(
-            id,
-            first_name,
-            last_name,
-            name,
-            project_name,
-            departement,
-            commune,
-            arrondissement,
-            village,
-            tolerance_radius_meters,
-            reference_lat,
-            reference_lon
-          )
-        `)
-        .order('start_time', { ascending: false });
-
-      console.log('🔍 Requête Supabase construite (depuis checkins)');
+      // checkins sans embed (évite erreurs PostgREST sur users!inner / FK). Filtre sur created_at
+      // (start_time peut être TIME, null ou incohérent ; l’app enregistre surtout via created_at).
 
       // Format date helper function
       const formatDateForQuery = (dateStr, isEndOfDay = false) => {
@@ -561,32 +533,35 @@ app.get('/api/reports/validations', authenticateToken, async (req, res) => {
         }
       };
 
-      // Appliquer les filtres
+      let checkinsQuery = supabaseClient
+        .from('checkins')
+        .select('id, user_id, lat, lon, start_time, end_time, note, photo_url, created_at')
+        .order('created_at', { ascending: false })
+        .limit(8000);
+
       if (from) {
         const fromDateStr = formatDateForQuery(from);
         if (fromDateStr) {
-          console.log(`📅 Filtre from: ${fromDateStr}`);
-          query = query.gte('start_time', fromDateStr);
+          console.log(`📅 Filtre from (created_at): ${fromDateStr}`);
+          checkinsQuery = checkinsQuery.gte('created_at', fromDateStr);
         }
       }
 
       if (to) {
-        const toDateStr = formatDateForQuery(to, true); // true = end of day
+        const toDateStr = formatDateForQuery(to, true);
         if (toDateStr) {
-          console.log(`📅 Filtre to: ${toDateStr}`);
-          query = query.lte('start_time', toDateStr);
+          console.log(`📅 Filtre to (created_at): ${toDateStr}`);
+          checkinsQuery = checkinsQuery.lte('created_at', toDateStr);
         }
       }
 
       if (agent_id) {
         console.log(`👤 Filtre agent_id: ${agent_id}`);
-        query = query.eq('user_id', agent_id);
+        checkinsQuery = checkinsQuery.eq('user_id', agent_id);
       }
 
-      // Si un superviseur est spécifié, filtrer les agents supervisés
       if (supervisor_id) {
         console.log(`👨‍💼 Filtre supervisor_id: ${supervisor_id}`);
-        // D'abord, récupérer la liste des agents supervisés
         const { data: supervisedAgents, error: supervisedError } = await supabaseClient
           .from('users')
           .select('id')
@@ -594,31 +569,65 @@ app.get('/api/reports/validations', authenticateToken, async (req, res) => {
 
         if (supervisedError) throw supervisedError;
 
-        const agentIds = supervisedAgents.map(a => a.id);
+        const agentIds = (supervisedAgents || []).map(a => a.id);
         if (agentIds.length > 0) {
-          query = query.in('user_id', agentIds);
+          checkinsQuery = checkinsQuery.in('user_id', agentIds);
         } else {
-          // Aucun agent trouvé pour ce superviseur, retourner un tableau vide
           console.log('ℹ️ Aucun agent trouvé pour ce superviseur');
           return res.json([]);
         }
       }
 
-      console.log('⚡ Exécution de la requête Supabase...');
-      const { data, error } = await query;
+      console.log('⚡ Exécution requête checkins (sans jointure users)...');
+      const { data: checkinsRows, error: checkinsError } = await checkinsQuery;
 
-      if (error) {
-        console.error('❌ Erreur Supabase:', error);
-        throw error;
+      if (checkinsError) {
+        console.error('❌ Erreur Supabase checkins:', checkinsError);
+        throw checkinsError;
       }
 
-      console.log(`✅ ${data ? data.length : 0} enregistrements trouvés`);
+      const rows = checkinsRows || [];
+      console.log(`✅ ${rows.length} checkins trouvés`);
 
-      // Formater la réponse avec calcul de validation en temps réel
-      const formattedData = (data || []).map(checkin => {
-        const user = checkin.users;
+      const rawUserIds = [...new Set(rows.map(r => r.user_id).filter(id => id != null && id !== ''))];
+      const userIdsForIn = rawUserIds.map(id => {
+        const n = Number(id);
+        return Number.isFinite(n) ? n : id;
+      });
 
-        // Calculer la distance en temps réel
+      const userById = new Map();
+      if (userIdsForIn.length > 0) {
+        const { data: usersRows, error: usersErr } = await supabaseClient
+          .from('users')
+          .select('id, first_name, last_name, name, project_name, departement, commune, arrondissement, village, tolerance_radius_meters, reference_lat, reference_lon')
+          .in('id', userIdsForIn);
+        if (usersErr) {
+          console.warn('⚠️ Erreur chargement users:', usersErr.message);
+        } else {
+          for (const u of usersRows || []) {
+            userById.set(Number(u.id), u);
+            userById.set(String(u.id), u);
+          }
+        }
+      }
+
+      const getUser = (uid) => {
+        if (uid == null || uid === '') return null;
+        return userById.get(Number(uid)) || userById.get(String(uid));
+      };
+
+      const tsForRow = (c) => {
+        if (c.start_time != null && String(c.start_time).length > 0) {
+          const t = new Date(c.start_time);
+          if (!Number.isNaN(t.getTime())) return c.start_time;
+        }
+        return c.created_at;
+      };
+
+      const formattedData = rows.map((checkin) => {
+        const user = getUser(checkin.user_id);
+        if (!user) return null;
+
         const distance = calculateDistance(
           user.reference_lat,
           user.reference_lon,
@@ -626,9 +635,15 @@ app.get('/api/reports/validations', authenticateToken, async (req, res) => {
           checkin.lon
         );
 
-        // Déterminer la tolérance et le statut
-        const toleranceRadius = user.tolerance_radius_meters || 5000; // 5km par défaut
+        const toleranceRadius = user.tolerance_radius_meters || 5000;
         const isValid = distance !== null && distance <= toleranceRadius;
+
+        const startMs = new Date(checkin.start_time || checkin.created_at).getTime();
+        const endMs = checkin.end_time ? new Date(checkin.end_time).getTime() : NaN;
+        let missionDuration = null;
+        if (Number.isFinite(startMs) && Number.isFinite(endMs)) {
+          missionDuration = (endMs - startMs) / 60000;
+        }
 
         return {
           id: checkin.id,
@@ -641,16 +656,14 @@ app.get('/api/reports/validations', authenticateToken, async (req, res) => {
           ref_lon: user.reference_lon,
           lat: checkin.lat,
           lon: checkin.lon,
-          ts: checkin.start_time,
+          ts: tsForRow(checkin),
           distance_m: distance,
           statut: isValid ? 'Présent' : 'Hors zone',
           note: checkin.note,
           photo_url: checkin.photo_url,
-          mission_duration: checkin.end_time
-            ? (new Date(checkin.end_time) - new Date(checkin.start_time)) / 60000
-            : null
+          mission_duration: missionDuration
         };
-      }).filter(item => item !== null); // Filtrer les entrées nulles en cas d'erreur
+      }).filter(Boolean);
 
       console.log(`📊 ${formattedData.length} entrées valides après traitement`);
       res.json(formattedData);
@@ -5462,6 +5475,56 @@ app.get('/api/presence-summary', (req, res, next) => {
       }
     }
 
+    // 4c-bis. Même source que la synthèse globale / rapport mensuel (buildAgentMonthlyReport) : report_presence_view
+    let presentDaysByView = new Map();
+    try {
+      const viewStartIso = new Date(Date.UTC(yearNum, monthNum - 1, 1, 0, 0, 0, 0)).toISOString();
+      const viewEndIso = new Date(Date.UTC(yearNum, monthNum, 0, 23, 59, 59, 999)).toISOString();
+      const viewQuery = supabaseClient
+        .from('report_presence_view')
+        .select('user_id, date, ts, present')
+        .gte('ts', viewStartIso)
+        .lte('ts', viewEndIso)
+        .order('ts', { ascending: true });
+      const viewRows = await fetchAllPages(viewQuery);
+      presentDaysByView = countPresentDaysPerUserFromReportView(viewRows);
+      console.log(
+        `✅ report_presence_view (récap rapport): ${presentDaysByView.size} agent(s) avec jours agrégés (${viewStartIso.slice(0, 10)} → ${viewEndIso.slice(0, 10)})`
+      );
+    } catch (viewErr) {
+      console.warn('report_presence_view indisponible pour presence-summary:', viewErr.message || viewErr);
+    }
+
+    // 4e. Checkins sur le même intervalle UTC que la synthèse / rapport mensuel (buildMonthContext)
+    // Sans cette source, le récap peut afficher 0 jour alors que la synthèse compte 1+ via summarizePresence.
+    try {
+      const utcPresenceStart = new Date(Date.UTC(yearNum, monthNum - 1, 1, 0, 0, 0, 0)).toISOString();
+      const utcPresenceEnd = new Date(Date.UTC(yearNum, monthNum, 0, 23, 59, 59, 999)).toISOString();
+      const checkinsQuery = supabaseClient
+        .from('checkins')
+        .select('user_id, created_at, start_time')
+        .gte('created_at', utcPresenceStart)
+        .lte('created_at', utcPresenceEnd)
+        .order('created_at', { ascending: true });
+      const checkinRows = await fetchAllPages(checkinsQuery);
+      let newDayMarks = 0;
+      for (const row of checkinRows || []) {
+        const uid = row.user_id;
+        if (!uid) continue;
+        const raw = row.start_time || row.created_at;
+        if (!raw) continue;
+        const date = new Date(raw).toISOString().split('T')[0];
+        if (!presenceDaysMap[uid]) presenceDaysMap[uid] = new Set();
+        if (!presenceDaysMap[uid].has(date)) newDayMarks += 1;
+        presenceDaysMap[uid].add(date);
+      }
+      console.log(
+        `✅ presence-summary checkins (UTC): ${checkinRows?.length || 0} lignes, ${newDayMarks} couple (agent,jour) ajouté(s)`
+      );
+    } catch (chkErr) {
+      console.warn('presence-summary checkins:', chkErr.message || chkErr);
+    }
+
     // 4d. Construire les stats pour tous les utilisateurs
     try {
       console.log('🔍 Récupération de toutes les pages de users...');
@@ -5478,7 +5541,9 @@ app.get('/api/presence-summary', (req, res, next) => {
       const users = await fetchAllPages(usersQuery);
       users.forEach(user => {
         const fullName = [user.first_name, user.last_name].filter(Boolean).join(' ') || user.name || user.email || `Agent ${user.id}`;
-        const presentDays = presenceDaysMap[user.id] ? presenceDaysMap[user.id].size : 0;
+        const fromLegacyMap = presenceDaysMap[user.id] ? presenceDaysMap[user.id].size : 0;
+        const fromReportView = presentDaysByView.get(Number(user.id)) || 0;
+        const presentDays = Math.max(fromLegacyMap, fromReportView);
 
         // Log de débogage pour les agents avec peu de jours de présence ou pour le débogage
         if (presentDays > 0 && presentDays < 10) {
@@ -5652,7 +5717,7 @@ app.get('/api/presence/stats', async (req, res) => {
     // Calculer les statistiques à partir des tables missions et checkins
     let daysWorked = 0;
     let hoursWorked = 0;
-    let expectedDays = 22;
+    let expectedDays = 20;
     let currentMission = 'Aucune mission';
 
     try {
