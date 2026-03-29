@@ -366,9 +366,10 @@ module.exports = async (req, res) => {
           }
 
           // Étape 1: Récupérer les infos de l'agent
+          // (la base utilise la table `users`, pas `agents`)
           console.log('🔍 Recherche de l\'agent avec ID:', agentId);
           const { data: agentData, error: agentError } = await supabaseClient
-            .from('agents')
+            .from('users')
             .select('id, email, name, first_name, last_name')
             .eq('id', agentId)
             .single();
@@ -626,10 +627,12 @@ module.exports = async (req, res) => {
           }
 
           // Récupérer tous les agents du projet
+          // (la base utilise la table `users`, pas `agents`)
           console.log('🔍 Recherche des agents pour le projet:', projectName);
           const { data: agents, error: agentsError } = await supabaseClient
-            .from('agents')
+            .from('users')
             .select('id, email, name, first_name, last_name, project_name, project')
+            .neq('status', 'inactive')
             .or(`project_name.ilike.%${projectName}%,project.ilike.%${projectName}%`);
           
           console.log('📋 Agents trouvés:', agents?.length || 0);

@@ -25,6 +25,8 @@ const {
   mapWithConcurrency,
   countPresentDaysPerUserFromReportView
 } = require('./utils/monthlyReport');
+// Délégation ponctuelle vers l'handler "API consolidée" (contient certains endpoints non présents ici)
+const apiHandler = require('./api');
 const { buildLocation } = require('./utils/geo-compatibility');
 
 const app = express();
@@ -4115,8 +4117,8 @@ function authenticateSupervisorOrAdmin(req, res, next) {
 }
 
 // Routes API
-// const apiHandler = require('./api');
-// app.use('/api', apiHandler);
+// Important: on ne remonte PAS tout l'handler /api pour éviter les conflits de routes.
+// On ne délègue que certains endpoints manquants côté server.js.
 
 // Endpoint pour l'envoi des rapports par e-mail
 app.post('/api/agents/send-report-email', authenticateToken, async (req, res) => {
@@ -4234,6 +4236,11 @@ app.post('/api/agents/send-report-email', authenticateToken, async (req, res) =>
       details: error.message
     });
   }
+});
+
+// Endpoint manquant sur server.js (implémenté dans api/index.js)
+app.post('/api/agents/send-all-reports-email', async (req, res) => {
+  return apiHandler(req, res);
 });
 
 // Health check
