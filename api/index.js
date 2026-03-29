@@ -628,12 +628,13 @@ module.exports = async (req, res) => {
 
           // Récupérer tous les agents du projet
           // (la base utilise la table `users`, pas `agents`)
+          // Le schéma utilise `project_name` (pas `project`)
           console.log('🔍 Recherche des agents pour le projet:', projectName);
           const { data: agents, error: agentsError } = await supabaseClient
             .from('users')
-            .select('id, email, name, first_name, last_name, project_name, project')
+            .select('id, email, name, first_name, last_name, project_name')
             .neq('status', 'inactive')
-            .or(`project_name.ilike.%${projectName}%,project.ilike.%${projectName}%`);
+            .ilike('project_name', `%${projectName}%`);
           
           console.log('📋 Agents trouvés:', agents?.length || 0);
 
