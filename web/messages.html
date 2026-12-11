@@ -1075,8 +1075,11 @@
         }, 5000);
       }
 
-      // Mettre à jour l'état en ligne toutes les 30 secondes
-      setInterval(updateOnlineStatus, 30000);
+      // Moins fréquent pour limiter le trafic API (était 30 s)
+      setInterval(() => {
+        if (document.visibilityState === 'hidden') return;
+        updateOnlineStatus();
+      }, 90 * 1000);
 
       // Appeler une première fois au chargement
       document.addEventListener('DOMContentLoaded', () => {

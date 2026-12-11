@@ -5848,42 +5848,41 @@ document.addEventListener('DOMContentLoaded', () => {
     syncBtn.addEventListener('click', syncOfflineDataIndex);
   }
 
-  // Rafraîchir automatiquement les métriques toutes les 30 secondes (seulement si on est sur la page index)
-  // Arrêter les boucles si on n'est pas sur la bonne page
+  // Rafraîchir les métriques moins souvent pour limiter l'egress Supabase (index uniquement).
+  // Les métriques appellent /me + REST Supabase (users, checkins, planifications, etc.).
+  const METRICS_REFRESH_MS = 3 * 60 * 1000; // 3 minutes (était 30 s)
+  const OFFLINE_UI_CHECK_MS = 60 * 1000; // 1 minute (était 10 s ; pas d'API, mais allège le navigateur)
+
   let metricsInterval = null;
   let offlineInterval = null;
-  
+
   if (window.location.pathname === '/index.html' || window.location.pathname === '/') {
     metricsInterval = setInterval(async () => {
       try {
-        // Vérifier qu'on est toujours sur la bonne page avant de rafraîchir
         if (window.location.pathname !== '/index.html' && window.location.pathname !== '/') {
           clearInterval(metricsInterval);
           clearInterval(offlineInterval);
           return;
         }
-        console.log('🔄 Rafraîchissement automatique des métriques...');
+        if (document.visibilityState === 'hidden') return;
+        console.log('🔄 Rafraîchissement automatique des métriques (mode économie egress)...');
         await loadDashboardMetrics();
-        await checkOfflineData();
       } catch (error) {
         console.error('Erreur rafraîchissement automatique:', error);
-        // Arrêter les intervalles en cas d'erreur répétée
         if (error.message && error.message.includes('403')) {
           clearInterval(metricsInterval);
           clearInterval(offlineInterval);
         }
       }
-    }, 30000); // 30 secondes
+    }, METRICS_REFRESH_MS);
 
-    // Vérifier les données offline toutes les 10 secondes
     offlineInterval = setInterval(async () => {
-      // Vérifier qu'on est toujours sur la bonne page
       if (window.location.pathname !== '/index.html' && window.location.pathname !== '/') {
         clearInterval(metricsInterval);
         clearInterval(offlineInterval);
         return;
       }
       await checkOfflineData();
-    }, 10000); // 10 secondes
+    }, OFFLINE_UI_CHECK_MS);
   }
 });

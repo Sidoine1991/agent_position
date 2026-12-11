@@ -66,12 +66,18 @@ class RealtimeMessaging {
   }
 
   startPolling() {
-    // Polling toutes les 3 secondes si WebSocket n'est pas disponible
-    setInterval(async () => {
+    // Polling espacé pour limiter l'egress (était 3 s → ~1200 req/h par onglet)
+    const POLL_MS = 25 * 1000;
+    if (this._pollIntervalId) {
+      clearInterval(this._pollIntervalId);
+      this._pollIntervalId = null;
+    }
+    this._pollIntervalId = setInterval(async () => {
+      if (document.visibilityState === 'hidden') return;
       if (!this.isConnected) {
         await this.checkForNewMessages();
       }
-    }, 3000);
+    }, POLL_MS);
   }
 
   async checkForNewMessages() {

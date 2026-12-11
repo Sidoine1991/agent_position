@@ -32,7 +32,7 @@ window.SUPABASE_ANON_KEY = SUPABASE_ANON_KEY;
           }
         });
       }
-    }, 50);
+    }, 200);
     
     // Timeout de sécurité après 5 secondes
     setTimeout(function() {

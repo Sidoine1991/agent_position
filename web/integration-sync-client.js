@@ -182,7 +182,10 @@ function integrateRobustSync() {
     `;
 
     updateSyncStatus(indicator);
-    setInterval(() => updateSyncStatus(indicator), 10000);
+    setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      updateSyncStatus(indicator);
+    }, 60 * 1000);
 
     document.body.appendChild(indicator);
   }
