@@ -30,7 +30,7 @@
     "archive:cleanup": "node manage_archives.js cleanup"
   },
   "dependencies": {
-    "@capacitor/android": "^7.4.3",
+    "@capacitor/android": "^7.6.9",
     "@capacitor/core": "^7.4.3",
     "@supabase/supabase-js": "^2.97.0",
     "axios": "^1.13.2",
