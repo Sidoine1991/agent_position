@@ -6,8 +6,8 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "build": "npx tailwindcss -i ./web/tailwind.css -o ./web/styles-tailwind.css --watch",
-    "build:css": "npx tailwindcss -i ./web/tailwind.css -o ./web/styles-tailwind.css",
+    "build": "npx @tailwindcss/cli -i ./web/tailwind.css -o ./web/styles-tailwind.css",
+    "build:css": "npx @tailwindcss/cli -i ./web/tailwind.css -o ./web/styles-tailwind.css",
     "postinstall": "echo 'Dependencies installed successfully'",
     "build:geo": "node scripts/generate-geo-data.js",
     "test": "vitest run",
@@ -54,6 +54,7 @@
   "devDependencies": {
     "@capacitor/cli": "^7.4.3",
     "@playwright/test": "^1.55.1",
+    "@tailwindcss/cli": "^4.1.17",
     "@tailwindcss/vite": "^4.1.13",
     "@vitest/coverage-v8": "^2.1.8",
     "happy-dom": "^15.11.7",
